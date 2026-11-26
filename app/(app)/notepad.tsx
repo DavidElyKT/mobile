@@ -60,6 +60,7 @@ import { filterDemoSites } from '@/utils/demoMode';
 import NotepadNote, { type NotepadJobKind } from '@/db/models/NotepadNote.model';
 import Site from '@/db/models/Site.model';
 import CEProject from '@/db/models/CEProject.model';
+import { jobNumberLabel, useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
 
 const LAST_JOB_KEY = 'notepad_last_job';
 
@@ -94,6 +95,7 @@ function formatWhen(iso: string): string {
 
 export default function NotepadScreen() {
   const db = useDatabase();
+  const linkLaterOn = useBridgePhaseAtLeast('1b');
   const { getAccessToken } = useAuth();
   const { isDemoMode } = useDemoMode();
   const { triggerSync } = useSync();
@@ -188,7 +190,7 @@ export default function NotepadScreen() {
           chooseJob({
             kind: 'puwer',
             id: site.id,
-            label: jobLabel(site.projectNumber, 'puwer'),
+            label: jobLabel(jobNumberLabel(site, linkLaterOn), 'puwer'),
             sub: site.customer,
           });
           setJobFromScreen(true);
@@ -242,7 +244,7 @@ export default function NotepadScreen() {
     const puwer: JobCandidate[] = filterDemoSites(sites, isDemoMode).map(site => ({
       kind: 'puwer',
       id: site.id,
-      label: jobLabel(site.projectNumber, 'puwer'),
+      label: jobLabel(jobNumberLabel(site, linkLaterOn), 'puwer'),
       sub: site.customer,
       status: site.status ?? 'Active',
       date: site.date ?? '',

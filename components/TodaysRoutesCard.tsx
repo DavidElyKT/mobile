@@ -4,10 +4,12 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import { useRouteSummaries } from '@/hooks/useRouteSummaries';
 import { ROUTE_GREEN, localIsoDate } from '@/services/routeLogic';
+import { jobNumberLabel, useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
 
 /** Home's "Today's route" block, shown only while Route mode is on (D9). */
 export default function TodaysRoutesCard() {
   const router = useRouter();
+  const linkLaterOn = useBridgePhaseAtLeast('1b');
   const today = localIsoDate();
   const summaries = useRouteSummaries();
   const todays = summaries.filter((s) => s.route.routeDate === today);
@@ -33,7 +35,7 @@ export default function TodaysRoutesCard() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title} numberOfLines={1}>{s.route.title || s.site.customer}</Text>
-              <Text style={styles.sub} numberOfLines={1}>{s.site.projectNumber} · {s.closed}/{s.total} done</Text>
+              <Text style={styles.sub} numberOfLines={1}>{jobNumberLabel(s.site, linkLaterOn)} · {s.closed}/{s.total} done</Text>
               <Text style={styles.next} numberOfLines={1}>
                 {s.nextName ? `Next: ${s.nextName}` : s.total ? 'Day complete' : 'No stops yet'}
               </Text>

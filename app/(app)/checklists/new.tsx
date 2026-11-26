@@ -151,7 +151,7 @@ export default function NewChecklistScreen() {
       </Text>
       <Text style={styles.sub}>
         {isSiteChecklist
-          ? 'This checklist covers health & safety management system and documentation questions for the project.'
+          ? 'This checklist covers health & safety management system and documentation questions for the job.'
           : `The ${frameworkName} base set is always included and cannot be removed.`}
       </Text>
 

@@ -133,7 +133,7 @@ export default function ControlReviewRoundsScreen() {
    */
   async function handleStart() {
     if (!site?.serverId) {
-      Alert.alert('Sync required', 'Sync this project before starting a control review.');
+      Alert.alert('Sync required', 'Sync this job before starting a control review.');
       return;
     }
     if (scopeRatings.length === 0) {
@@ -216,7 +216,7 @@ export default function ControlReviewRoundsScreen() {
         {sortedRounds.length === 0 ? (
           <View style={styles.emptyState}>
             <Feather name="inbox" size={38} color={Colors.textLight} />
-            <Text style={styles.emptyText}>No control review rounds on this project yet.</Text>
+            <Text style={styles.emptyText}>No control review rounds on this job yet.</Text>
           </View>
         ) : (
           sortedRounds.map(round => {

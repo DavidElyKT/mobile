@@ -11,9 +11,11 @@ import { useDemoMode } from '@/context/DemoModeContext';
 import { Colors } from '@/constants/Colors';
 import { DEMO_CUSTOMER_NAME, filterDemoSites } from '@/utils/demoMode';
 import Site from '@/db/models/Site.model';
+import { jobNumberLabel, useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
 
 export default function ProjectsListScreen() {
   const router = useRouter();
+  const linkLaterOn = useBridgePhaseAtLeast('1b');
   const db = useDatabase();
   const sites = useQuery<Site>(db.get<Site>('sites').query());
   const { isDemoMode } = useDemoMode();
@@ -107,10 +109,10 @@ export default function ProjectsListScreen() {
           <Feather name="folder" size={38} color={Colors.border} />
           <Text style={styles.emptyText}>
             {search
-              ? 'No projects match your search.'
+              ? 'No jobs match your search.'
               : isDemoMode
-                ? 'The demo project is not on this device yet. Pull to sync.'
-                : 'No projects yet.'}
+                ? 'The demo job is not on this device yet. Pull to sync.'
+                : 'No jobs yet.'}
           </Text>
         </View>
       ) : (
@@ -143,7 +145,7 @@ export default function ProjectsListScreen() {
                       onPress={() => router.push(`/(app)/sites/${site.id}`)}
                     >
                       <View style={styles.cardMain}>
-                        <Text style={styles.cardTitle} numberOfLines={1}>{site.projectNumber}</Text>
+                        <Text style={styles.cardTitle} numberOfLines={1}>{jobNumberLabel(site, linkLaterOn)}</Text>
                         <View style={styles.cardMeta}>
                           {site.date ? <Text style={styles.metaText}>{site.date}</Text> : null}
                           {site.assessorName ? <Text style={styles.metaText}>{site.assessorName}</Text> : null}
@@ -167,7 +169,7 @@ export default function ProjectsListScreen() {
       {!isDemoMode && (
         <Pressable style={styles.fab} onPress={() => router.push('/(app)/sites/new')}>
           <Feather name="plus" size={24} color="#fff" />
-          <Text style={styles.fabText}>New Project</Text>
+          <Text style={styles.fabText}>New Job</Text>
         </Pressable>
       )}
     </View>

@@ -5,10 +5,12 @@ import { Colors } from '@/constants/Colors';
 import { useSync } from '@/context/SyncContext';
 import { useRouteSummaries, type RouteSummary } from '@/hooks/useRouteSummaries';
 import { ROUTE_GREEN, formatRouteDate, localIsoDate } from '@/services/routeLogic';
+import { jobNumberLabel, useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
 
 /** Every route on the device: today, then ahead, then past (newest first). */
 export default function RoutesListScreen() {
   const router = useRouter();
+  const linkLaterOn = useBridgePhaseAtLeast('1b');
   const { triggerSync, isSyncing } = useSync();
   const today = localIsoDate();
   const all = useRouteSummaries();
@@ -37,7 +39,7 @@ export default function RoutesListScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.date}>{formatRouteDate(s.route.routeDate)}</Text>
                 <Text style={styles.title} numberOfLines={1}>{s.route.title || s.site.customer}</Text>
-                <Text style={styles.sub} numberOfLines={1}>{s.site.projectNumber} · {s.closed}/{s.total} done</Text>
+                <Text style={styles.sub} numberOfLines={1}>{jobNumberLabel(s.site, linkLaterOn)} · {s.closed}/{s.total} done</Text>
               </View>
               <Feather name="chevron-right" size={22} color={Colors.textLight} />
             </Pressable>

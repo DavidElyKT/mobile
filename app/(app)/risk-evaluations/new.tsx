@@ -776,7 +776,7 @@ export default function NewRiskEvaluationScreen() {
         {isProjectRiskEval && (
           <View style={styles.projectBanner}>
             <Feather name="briefcase" size={16} color={Colors.primary} />
-            <Text style={styles.projectBannerText}>Project Risk Evaluation</Text>
+            <Text style={styles.projectBannerText}>Job Risk Evaluation</Text>
           </View>
         )}
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -920,7 +920,7 @@ export default function NewRiskEvaluationScreen() {
           <View style={styles.suggestionsContainer}>
             <View style={styles.suggestionsHeader}>
               <Feather name="clock" size={12} color={Colors.textMuted} />
-              <Text style={styles.suggestionsLabel}>This project — tap to apply</Text>
+              <Text style={styles.suggestionsLabel}>This job — tap to apply</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestionsScroll}>
               {suggestions.map(ev => (

@@ -74,7 +74,7 @@ export default function OfflinePhotosCard({ siteId }: { siteId: string }) {
           'Offline photo cache full',
           `Cached ${result.done} of ${result.total} photos. This project is larger than the offline ` +
           'photo budget, so some photos will still need a signal. Removing the downloaded photos of ' +
-          'a project you have finished with, or clearing the cache in Settings, frees more space.',
+          'a job you have finished with, or clearing the cache in Settings, frees more space.',
         );
       } else if (result.failed > 0 && !result.cancelled) {
         Alert.alert(
@@ -135,7 +135,7 @@ export default function OfflinePhotosCard({ siteId }: { siteId: string }) {
         <Feather name="image" size={20} color={Colors.textLight} />
         <View style={styles.body}>
           <Text style={styles.title}>Offline photos</Text>
-          <Text style={styles.sub}>No photos in this project yet.</Text>
+          <Text style={styles.sub}>No photos in this job yet.</Text>
         </View>
       </View>
     );

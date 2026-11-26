@@ -16,7 +16,7 @@ import { displayReference } from '@/components/ControlReviewVerdictCard';
 export interface ReviewWithContext {
   review: ControlReview;
   evaluation: RiskEvaluation | null;
-  /** The assembly, or 'Project Level' when the evaluation hangs off the site. */
+  /** The assembly, or 'Job Level' when the evaluation hangs off the site. */
   assemblyName: string;
   /** The sub-machine, when there is one. */
   machineName: string | null;
@@ -36,7 +36,7 @@ export function buildReviewContexts(
 
   return reviews.map(review => {
     const evaluation = evalMap.get(review.evalId) ?? null;
-    let assemblyName = 'Project Level';
+    let assemblyName = 'Job Level';
     let machineName: string | null = null;
 
     if (evaluation?.machineId) {

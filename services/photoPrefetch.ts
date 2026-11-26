@@ -446,7 +446,7 @@ export async function prefetchSite(
   onProgress?: (p: PrefetchProgress) => void,
 ): Promise<PrefetchResult> {
   if (_runningSiteId) {
-    throw new Error('A project is already being cached. Wait for it to finish or cancel it.');
+    throw new Error('A job is already being cached. Wait for it to finish or cancel it.');
   }
   // Claimed synchronously, before the first await: two taps in quick succession
   // must not start two runs over the same files.
@@ -693,7 +693,7 @@ async function _dropEntries(urls: string[], siteIdsToReset: string[]): Promise<n
  */
 export async function evictSite(siteId: string): Promise<number> {
   if (isPrefetching(siteId)) {
-    throw new Error('This project is being cached. Cancel that first.');
+    throw new Error('This job is being cached. Cancel that first.');
   }
   const index = await initPhotoCache();
   const urls = Object.entries(index.entries)

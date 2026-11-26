@@ -17,9 +17,11 @@ import Assembly from '@/db/models/Assembly.model';
 import Machine from '@/db/models/Machine.model';
 import ChecklistInstance from '@/db/models/ChecklistInstance.model';
 import RiskEvaluation from '@/db/models/RiskEvaluation.model';
+import { jobNumberLabel, useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
 
 export default function DashboardScreen() {
   const router = useRouter();
+  const linkLaterOn = useBridgePhaseAtLeast('1b');
   const navigation = useNavigation();
   const { user, signOut } = useAuth();
   const { isDemoMode } = useDemoMode();
@@ -119,14 +121,14 @@ export default function DashboardScreen() {
           style={[styles.actionCard, styles.actionCardBlue]}
           onPress={() => {
             if (isDemoMode) {
-              Alert.alert('Demo mode', 'New projects are disabled while demo mode is on.');
+              Alert.alert('Demo mode', 'New jobs are disabled while demo mode is on.');
               return;
             }
             router.push('/(app)/sites/new');
           }}
         >
           <Feather name="folder" size={38} color="#fff" />
-          <Text style={styles.actionCardText}>New{'\n'}Project</Text>
+          <Text style={styles.actionCardText}>New{'\n'}Job</Text>
         </Pressable>
 
         <Pressable
@@ -134,7 +136,7 @@ export default function DashboardScreen() {
           onPress={() => router.push('/(app)/sites')}
         >
           <Feather name="file-text" size={38} color="#fff" />
-          <Text style={styles.actionCardText}>View{'\n'}Projects</Text>
+          <Text style={styles.actionCardText}>View{'\n'}Jobs</Text>
         </Pressable>
       </View>
 
@@ -153,7 +155,7 @@ export default function DashboardScreen() {
       </Pressable>
 
       <Pressable style={styles.sectionRow} onPress={() => setRecentCollapsed(v => !v)}>
-        <Text style={styles.sectionTitle}>Recent Projects</Text>
+        <Text style={styles.sectionTitle}>Recent Jobs</Text>
         <Feather name={recentCollapsed ? 'chevron-down' : 'chevron-up'} size={18} color={Colors.textMuted} />
       </Pressable>
 
@@ -161,7 +163,7 @@ export default function DashboardScreen() {
         recentSites.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>
-              {isDemoMode ? 'The demo project is not on this device yet. Pull to sync.' : 'No projects yet. Tap New Project to get started.'}
+              {isDemoMode ? 'The demo job is not on this device yet. Pull to sync.' : 'No jobs yet. Tap New Job to get started.'}
             </Text>
           </View>
         ) : (
@@ -176,7 +178,7 @@ export default function DashboardScreen() {
                 <Text style={styles.cardMeta}>{site.date}</Text>
               </View>
               <View>
-                <Text style={styles.cardSub}>{site.projectNumber}</Text>
+                <Text style={styles.cardSub}>{jobNumberLabel(site, linkLaterOn)}</Text>
                 <Text style={styles.cardAssessor}>{site.assessorName}</Text>
               </View>
               <Feather name="chevron-right" size={22} color={Colors.textLight} style={styles.chevron} />

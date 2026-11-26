@@ -19,6 +19,8 @@ import Assessment from '@/db/models/Assessment.model';
 import Customer from '@/db/models/Customer.model';
 import CustomerSite from '@/db/models/CustomerSite.model';
 import SiteArea from '@/db/models/SiteArea.model';
+import ProjectPick from '@/db/models/ProjectPick.model';
+import { useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
 
 /**
  * Job setup — the screen Phase 3 of the customer-centric restructure exists for.
@@ -55,6 +57,10 @@ export default function NewSiteScreen() {
   const [areaId, setAreaId] = useState<string | null>(null);
   const [customer, setCustomer] = useState('');
   const [projectNumber, setProjectNumber] = useState('');
+  // From bridge phase 1b the number is never typed: the job is linked to a
+  // numbered project from the synced pick list, or left for "Link later".
+  const projectFieldOn = useBridgePhaseAtLeast('1b');
+  const [projectId, setProjectId] = useState<string | null>(null);
   const [projectDescription, setProjectDescription] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [scopedAssetIds, setScopedAssetIds] = useState<string[]>([]);
@@ -63,6 +69,8 @@ export default function NewSiteScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const customers = useQuery<Customer>(db.get<Customer>('customers').query());
+  const openProjects = useQuery<ProjectPick>(
+    db.get<ProjectPick>('project_pick').query(Q.where('is_open', true)));
   const places = useQuery<CustomerSite>(
     db.get<CustomerSite>('customer_sites').query(
       ...(customerId ? [Q.where('customer_id', customerId)] : [Q.where('id', '')]),
@@ -123,6 +131,36 @@ export default function NewSiteScreen() {
     if (name) setCustomer(name);
   }
 
+  const pickedProject = useMemo(
+    () => openProjects.find(p => p.id === projectId) ?? null,
+    [openProjects, projectId],
+  );
+  // One job cannot name two customers: a project that has a customer decides it.
+  const customerLocked = !!pickedProject?.customerId;
+  const projectOptions = useMemo(
+    () => [...openProjects]
+      .sort((a, b) => (b.projectNumber ?? '').localeCompare(a.projectNumber ?? '', undefined, { numeric: true }))
+      .map(p => ({
+        id: p.id,
+        label: [p.projectNumber, p.customerName, p.name].filter(Boolean).join(' · '),
+      })),
+    [openProjects],
+  );
+
+  function pickProject(id: string | null) {
+    setProjectId(id);
+    const project = openProjects.find(p => p.id === id);
+    setProjectNumber(project?.projectNumber ?? '');
+    if (project?.customerId && project.customerId !== customerId) {
+      pickCustomer(project.customerId);
+      // The register row may not be on this device yet; the project's own
+      // copy of the name still labels the job.
+      if (project.customerName && !customers.some(c => c.id === project.customerId)) {
+        setCustomer(project.customerName);
+      }
+    }
+  }
+
   function pickPlace(id: string | null) {
     setCustomerSiteId(id);
     setAreaId(null);
@@ -135,8 +173,8 @@ export default function NewSiteScreen() {
   }
 
   async function handleSave() {
-    if (!customer.trim() || !projectNumber.trim()) {
-      setError('Customer and project number are required.');
+    if (!customer.trim() || (!projectFieldOn && !projectNumber.trim())) {
+      setError(projectFieldOn ? 'Customer is required.' : 'Customer and project number are required.');
       return;
     }
     setSaving(true);
@@ -155,7 +193,10 @@ export default function NewSiteScreen() {
           s.customerId = customerId;
           s.customerSiteId = customerSiteId;
           s.areaId = areaId;
+          // With no project the job is "Link later": the server stamps
+          // link_later_at on push, and the number stays blank until linked.
           s.projectNumber = projectNumber.trim();
+          s.projectId = projectFieldOn ? projectId : null;
           s.projectDescription = projectDescription.trim();
           s.assessorId = assessorId;
           s.assessorName = assessorName;
@@ -192,6 +233,25 @@ export default function NewSiteScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
+      {projectFieldOn ? (
+        <>
+          <SpinePickerField
+            label="Project"
+            modalTitle="Choose project"
+            options={projectOptions}
+            selectedId={projectId}
+            onSelect={pickProject}
+            placeholder="Link later"
+            notListedLabel="Link later"
+          />
+          <Text style={styles.hint}>
+            {projectId
+              ? 'The job takes this project’s number.'
+              : 'Open projects from the last sync. Not there? Choose Link later and link it from the office.'}
+          </Text>
+        </>
+      ) : null}
+
       <SpinePickerField
         label="Customer *"
         modalTitle="Choose customer"
@@ -199,7 +259,9 @@ export default function NewSiteScreen() {
         selectedId={customerId}
         onSelect={pickCustomer}
         placeholder="Choose from the register"
-        notListedLabel="Not listed — type the name below"
+        notListedLabel="Not listed — type it in “Customer name on the report”"
+        disabled={customerLocked}
+        disabledHint="Set by the project"
       />
 
       <Text style={styles.label}>Customer name on the report *</Text>
@@ -207,13 +269,13 @@ export default function NewSiteScreen() {
         style={styles.input}
         value={customer}
         onChangeText={setCustomer}
-        placeholder="Customer name"
+        placeholder={customerId ? 'Customer name' : 'Type the customer’s name'}
         placeholderTextColor={Colors.textLight}
       />
       <Text style={styles.hint}>
         {customerId
           ? 'The name this job is issued under. Reports carry it exactly.'
-          : 'No customer picked, so the office will place this job before it reaches the client portal.'}
+          : 'Customer not listed? Type their name here. The office will place the job before it reaches the client portal.'}
       </Text>
 
       <SpinePickerField
@@ -240,14 +302,18 @@ export default function NewSiteScreen() {
         disabledHint="Pick a site first"
       />
 
-      <Text style={styles.label}>Project Number *</Text>
-      <TextInput
-        style={styles.input}
-        value={projectNumber}
-        onChangeText={setProjectNumber}
-        placeholder="e.g. KT-2024-001"
-        placeholderTextColor={Colors.textLight}
-      />
+      {projectFieldOn ? null : (
+        <>
+          <Text style={styles.label}>Project Number *</Text>
+          <TextInput
+            style={styles.input}
+            value={projectNumber}
+            onChangeText={setProjectNumber}
+            placeholder="e.g. KT-2024-001"
+            placeholderTextColor={Colors.textLight}
+          />
+        </>
+      )}
 
       <Text style={styles.label}>Description</Text>
       <TextInput
@@ -335,7 +401,7 @@ export default function NewSiteScreen() {
         onPress={handleSave}
         disabled={saving}
       >
-        {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Create Project</Text>}
+        {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Create Job</Text>}
       </Pressable>
     </ScrollView>
   );

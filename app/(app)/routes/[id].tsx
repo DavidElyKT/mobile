@@ -19,6 +19,7 @@ import {
   type ResolvedStop,
 } from '@/services/routeLogic';
 import { markDeparted, moveStop, resetOrder, setStopStatus, useRouteProgress } from '@/services/routeProgress';
+import { jobNumberLabel, useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
 
 const WALK = '#059669';
 const DRIVE = '#4338CA';
@@ -40,6 +41,7 @@ const STATUS_COLOUR: Record<StopStatus, string> = {
 export default function RouteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const linkLaterOn = useBridgePhaseAtLeast('1b');
   const db = useDatabase();
   const { triggerSync, isSyncing } = useSync();
   const route = useRecord<SiteRoute>(db.get<SiteRoute>('site_routes'), id);
@@ -149,7 +151,7 @@ export default function RouteScreen() {
       >
         <Text style={styles.title}>{route.title || 'Route'}</Text>
         <Text style={styles.meta}>
-          {site ? `${site.customer} · ${site.projectNumber}` : ''}
+          {site ? `${site.customer} · ${jobNumberLabel(site, linkLaterOn)}` : ''}
         </Text>
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${stops.length ? (closed / stops.length) * 100 : 0}%` }]} />
