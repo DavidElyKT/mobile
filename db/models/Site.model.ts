@@ -19,6 +19,11 @@ export default class Site extends Model {
   @field('customer_site_id') declare customerSiteId: string | null;
   @field('area_id') declare areaId: string | null;
   @field('project_number') declare projectNumber: string;
+  // The job's numbered project (v24, server 093): a project_pick local UUID.
+  // The server only ever fills a NULL from a push, so a stale phone can't undo
+  // a link made at the desk. link_later_at is server-owned, pulled for the label.
+  @field('project_id') declare projectId: string | null;
+  @field('link_later_at') declare linkLaterAt: string | null;
   @field('project_description') declare projectDescription: string;
   @field('assessor_id') declare assessorId: number;
   @field('assessor_name') declare assessorName: string;

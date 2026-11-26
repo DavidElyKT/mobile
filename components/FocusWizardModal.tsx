@@ -108,6 +108,11 @@ interface Props {
    * This avoids expo-image-picker issues within a React Native Modal on Android.
    */
   onPhotoRequest?: (type: 'camera' | 'library', key: string) => void;
+  /**
+   * Called before leaving a step. Resolve false to stay on it — e.g. after the
+   * parent has asked a question and the user chose to go elsewhere.
+   */
+  beforeNext?: (stepKey: string, data: Record<string, any>) => Promise<boolean>;
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +153,7 @@ const FocusWizardModal = forwardRef<FocusWizardModalRef, Props>(function FocusWi
   successActions,
   onLocationRequest,
   onPhotoRequest,
+  beforeNext,
 }: Props, ref) {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
@@ -185,12 +191,20 @@ const FocusWizardModal = forwardRef<FocusWizardModalRef, Props>(function FocusWi
   // Always-current "go next" — avoids stale closures in timers.
   const goNextRef = useRef<() => void>(() => {});
   goNextRef.current = () => {
-    const nextStep = step + 1;
-    if (nextStep >= steps.length) {
-      triggerSave();
+    const advance = () => {
+      const nextStep = step + 1;
+      if (nextStep >= steps.length) {
+        triggerSave();
+        return;
+      }
+      animateTo('forward', () => setStep(nextStep));
+    };
+    const key = steps[step]?.key;
+    if (beforeNext && key) {
+      beforeNext(key, data).then(ok => { if (ok) advance(); });
       return;
     }
-    animateTo('forward', () => setStep(nextStep));
+    advance();
   };
 
   // Reset all state when modal opens (skipped after temporary close for photo capture or location).

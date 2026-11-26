@@ -5,35 +5,91 @@ import type { ReviewStatus } from '@/db/models/RiskEvaluation.model';
 // Core request helper
 // ---------------------------------------------------------------------------
 
+/** A non-2xx answer from the API. `status` lets callers tell a 401 from the rest. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+interface RequestPolicy {
+  /** Abort and fail after this long. A dead connection on site otherwise hangs for ever. */
+  timeoutMs?: number;
+  /**
+   * Retry a dropped connection, timeout or 502/503/504. Only for calls that are
+   * safe to repeat: GETs and photo uploads (a repeat just orphans a blob). Never
+   * a push — creates there are not idempotent, and one that landed but lost its
+   * reply would be inserted twice.
+   */
+  retry?: boolean;
+}
+
+const DEFAULT_TIMEOUT_MS = 45_000;
+const RETRY_DELAYS_MS = [1_000, 3_000, 8_000];
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+
 async function request<T>(
   path: string,
   token: string,
   options: RequestInit = {},
+  policy: RequestPolicy = {},
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...options.headers,
-    },
-  });
+  const method = options.method ?? 'GET';
+  const retry = policy.retry ?? method === 'GET';
+  const timeoutMs = policy.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    console.error(`[API] ${options.method ?? 'GET'} ${path} → ${response.status}`, text.slice(0, 500));
-    let message: string;
+  for (let attempt = 0; ; attempt++) {
+    const canRetry = retry && attempt < RETRY_DELAYS_MS.length;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    let text: string;
     try {
-      const body = JSON.parse(text);
-      message = body.error ?? `HTTP ${response.status}`;
-    } catch {
-      message = text || `HTTP ${response.status}`;
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        ...options,
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...options.headers,
+        },
+      });
+      // Read the body under the same timeout: a pull can drop mid-download.
+      text = await response.text();
+    } catch (e: any) {
+      // Network drop or our own timeout — no complete answer from the server.
+      const reason = controller.signal.aborted ? `timed out after ${timeoutMs / 1000}s` : (e?.message ?? 'network error');
+      console.warn(`[API] ${method} ${path} → ${reason} (attempt ${attempt + 1})`);
+      if (canRetry) { await _sleep(RETRY_DELAYS_MS[attempt]); continue; }
+      throw new Error(controller.signal.aborted ? `Request ${reason}` : reason);
+    } finally {
+      clearTimeout(timer);
     }
-    throw new Error(message);
-  }
 
-  if (response.status === 204) return undefined as T;
-  return response.json();
+    if (!response.ok) {
+      console.error(`[API] ${method} ${path} → ${response.status}`, text.slice(0, 500));
+      if (canRetry && RETRYABLE_STATUS.has(response.status)) {
+        await _sleep(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      let message: string;
+      try {
+        const body = JSON.parse(text);
+        message = body.error ?? `HTTP ${response.status}`;
+      } catch {
+        message = text || `HTTP ${response.status}`;
+      }
+      throw new ApiError(message, response.status);
+    }
+
+    if (response.status === 204 || !text) return undefined as T;
+    return JSON.parse(text) as T;
+  }
+}
+
+function _sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 // ---------------------------------------------------------------------------
@@ -358,6 +414,8 @@ export const SyncApi = {
       changes: Record<string, { created: any[]; updated: any[]; deleted: any[] }>;
       current_ids: Record<string, number[]>;
       timestamp: number;
+      /** Swimlane bridge rollout phase (server 093+). Absent from older APIs. */
+      bridge_phases?: string;
     }>(
       (() => {
         const params = new URLSearchParams();
@@ -370,6 +428,9 @@ export const SyncApi = {
         return `/sync/pull${query ? `?${query}` : ''}`;
       })(),
       token,
+      {},
+      // A first or full pull is large; on one bar of signal it needs the time.
+      { timeoutMs: 90_000, retry: true },
     ),
 
   push: (token: string, changes: object) =>
@@ -384,13 +445,17 @@ export const SyncApi = {
       '/sync/push', token, {
         method: 'POST',
         body: JSON.stringify({ changes }),
-      }),
+      },
+      // No retry (see RequestPolicy). A long timeout, because giving up on a
+      // push the server is still committing leaves its creates to be sent twice.
+      { timeoutMs: 120_000, retry: false },
+      ),
 
   uploadPhoto: (token: string, filename: string, contentType: string, base64: string) =>
     request<{ url: string }>('/photos', token, {
       method: 'POST',
       body: JSON.stringify({ filename, content_type: contentType, data: base64 }),
-    }),
+    }, { timeoutMs: 120_000, retry: true }),
 };
 
 // ---------------------------------------------------------------------------

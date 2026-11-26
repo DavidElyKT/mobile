@@ -70,6 +70,9 @@ export default class RiskEvaluation extends Model {
   // true = promoted to global authoritative library by an Administrator in the desktop app.
   // Library items are surfaced as suggestions across all projects in the mobile autofill.
   @field('is_library_item') declare isLibraryItem: boolean;
+  // Server eval_id of the library item whose wording was applied unchanged
+  // (server migration 107). The AI lookup never rewrites a linked evaluation.
+  @field('library_source_eval_id') declare librarySourceEvalId: number | null;
 
   // Admin review fields — set by reviewers via PUT /risk-evaluations/{id};
   // synced down from server, never pushed (STRIP in api/sync/routes.py).

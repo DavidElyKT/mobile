@@ -25,6 +25,9 @@ export default class Machine extends Model {
   @field('description') declare description: string;
   @field('picture_url') declare pictureUrl: string | null;
   @field('nameplate_photo_url') declare nameplatePhotoUrl: string | null;
+  // carried_out | not_carried_out | not_applicable; null = not recorded.
+  @field('safety_function_tests') declare safetyFunctionTests: string | null;
+  @field('safety_function_tests_notes') declare safetyFunctionTestsNotes: string | null;
   @field('is_synced') declare isSynced: boolean;
   @readonly @date('created_at') declare createdAt: Date;
   @date('updated_at') declare updatedAt: Date;

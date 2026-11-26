@@ -30,13 +30,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -94,6 +97,7 @@ export default function NotepadScreen() {
   const { getAccessToken } = useAuth();
   const { isDemoMode } = useDemoMode();
   const { triggerSync } = useSync();
+  const { height: windowHeight } = useWindowDimensions();
 
   // Sent by the notepad tab when it was pressed on a screen that belongs to a
   // job. Absent everywhere else, which is the signal to fall back.
@@ -675,14 +679,21 @@ export default function NotepadScreen() {
 
       {/* Edit one note's text */}
       <Modal visible={!!editing} animationType="fade" transparent onRequestClose={() => setEditing(null)}>
-        <View style={styles.editBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.editBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.editCard}>
             <Text style={styles.editTitle}>Edit note</Text>
+            {/* Capped, so a long note scrolls inside the box. Uncapped, the box
+                grew past the screen and behind the keyboard, and the end of the
+                note could not be reached. */}
             <TextInput
-              style={[styles.input, styles.editInput]}
+              style={[styles.input, styles.editInput, { maxHeight: windowHeight * 0.4 }]}
               value={editText}
               onChangeText={setEditText}
               multiline
+              scrollEnabled
               autoFocus
             />
             <View style={styles.editActions}>
@@ -694,7 +705,7 @@ export default function NotepadScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
     </View>

@@ -7,7 +7,7 @@ import {
   Site, Assembly, Machine, ChecklistFramework, QuestionSet, Question,
   ChecklistInstance, ChecklistResponse, RiskEvaluation, FloorPlan, FloorPlanMarker,
   ControlReviewRound, ControlReview, CEProject, NotepadNote, AssetModelCaptureSet,
-  SiteRoute, SiteRouteStop,
+  SiteRoute, SiteRouteStop, ProjectPick,
 } from './models';
 
 let _database: Database | null = null;
@@ -32,7 +32,7 @@ export function getDatabase(): Database {
       Site, Assembly, Machine, ChecklistFramework, QuestionSet, Question,
       ChecklistInstance, ChecklistResponse, RiskEvaluation, FloorPlan, FloorPlanMarker,
       ControlReviewRound, ControlReview, CEProject, NotepadNote, AssetModelCaptureSet,
-      SiteRoute, SiteRouteStop,
+      SiteRoute, SiteRouteStop, ProjectPick,
     ],
   });
 

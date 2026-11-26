@@ -23,9 +23,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Q } from '@nozbe/watermelondb';
 import { getDatabase } from '@/db';
-import { SyncApi, UsersApi } from './api';
+import { ApiError, SyncApi, UsersApi } from './api';
 import { processPhotoQueue } from './photoQueue';
 import { refreshHseGuidance } from './hseGuidance';
+
+/** forceRefresh: fetch a new token even if this one looks unexpired (server said 401). */
+export type GetAccessToken = (opts?: { forceRefresh?: boolean }) => Promise<string | null>;
 
 const LAST_PULLED_AT_KEY = 'sync_last_pulled_at';
 /**
@@ -42,6 +45,30 @@ const LAST_PULLED_AT_KEY = 'sync_last_pulled_at';
  * field 4G to deliver 21 rows. This asks for the new tables only, once each.
  */
 const BOOTSTRAPPED_TABLES_KEY = 'sync_bootstrapped_tables';
+
+/** Set once `sites` has been re-pulled whole after the v24 upgrade (see pullFromServer). */
+const BRIDGE_SITES_REPULL_KEY = 'sync_bridge_v24_sites_repulled';
+
+/** The server's bridge_phases from the last pull: '0', '1a', '1b', '1c', '2', '3' or '4'. */
+const BRIDGE_PHASES_KEY = 'sync_bridge_phases';
+const BRIDGE_PHASES = ['0', '1a', '1b', '1c', '2', '3', '4'] as const;
+export type BridgePhase = (typeof BRIDGE_PHASES)[number];
+
+/**
+ * True once the server's rollout has reached `phase`. Offline, the value from
+ * the last pull; never synced, '0'. An unknown value reads as '0', so a typo
+ * on the server never switches a phase on.
+ */
+export async function bridgePhaseAtLeast(phase: BridgePhase): Promise<boolean> {
+  let current: string | null = null;
+  try {
+    current = await AsyncStorage.getItem(BRIDGE_PHASES_KEY);
+  } catch {
+    current = null;
+  }
+  const index = BRIDGE_PHASES.indexOf((current ?? '0') as BridgePhase);
+  return Math.max(index, 0) >= BRIDGE_PHASES.indexOf(phase);
+}
 
 /**
  * The tables that existed before the marker did — everything synced up to and
@@ -123,6 +150,8 @@ const TABLE_MAP: Record<string, string> = {
   customers:            'customers',
   customer_sites:       'customer_sites',
   site_areas:           'site_areas',
+  // The offline project picker (server 093). Pull-only, absent from PUSH_ORDER.
+  project_pick:         'project_pick',
   assessments:          'assessments',
   sites:                'sites',
   assemblies:           'assemblies',
@@ -189,6 +218,9 @@ const FK_FIELDS: Record<string, Record<string, string>> = {
     customer_id: 'customers',
     customer_site_id: 'customer_sites',
     area_id: 'site_areas',
+    // Pushed as the server id, or null — the server only fills a NULL, so a
+    // null never erases a link made at the desk.
+    project_id: 'project_pick',
   },
   assemblies: {
     site_id: 'sites',
@@ -331,6 +363,16 @@ const SYNC_COLUMN_ALLOWLIST: Record<string, readonly string[]> = {
     'created_at',
     'updated_at',
   ],
+  // v24 (server 093). Pull-only.
+  project_pick: [
+    'project_number',
+    'name',
+    'customer_id',
+    'customer_name',
+    'is_open',
+    'created_at',
+    'updated_at',
+  ],
   assessments: [
     'site_id',
     'assembly_id',
@@ -356,6 +398,10 @@ const SYNC_COLUMN_ALLOWLIST: Record<string, readonly string[]> = {
     'customer_site_id',
     'area_id',
     'project_number',
+    // v24 (server 093). link_later_at is pulled for the label; the server drops
+    // it on push.
+    'project_id',
+    'link_later_at',
     'project_description',
     'assessor_id',
     'assessor_name',
@@ -399,6 +445,8 @@ const SYNC_COLUMN_ALLOWLIST: Record<string, readonly string[]> = {
     'description',
     'picture_url',
     'nameplate_photo_url',
+    'safety_function_tests',        // v25 (server 106)
+    'safety_function_tests_notes',
     'created_at',
     'updated_at',
   ],
@@ -474,6 +522,7 @@ const SYNC_COLUMN_ALLOWLIST: Record<string, readonly string[]> = {
     'edited_reference',
     'edited_hazard',
     'edited_control',
+    'library_source_eval_id',
     'created_at',
     'updated_at',
   ],
@@ -639,9 +688,9 @@ async function _markBootstrapped(tables: string[]): Promise<void> {
   }
 }
 
-export async function pullFromServer(getAccessToken: () => Promise<string | null>): Promise<void> {
+export async function pullFromServer(getAccessToken: GetAccessToken): Promise<void> {
   let lastPulledAt = await AsyncStorage.getItem(LAST_PULLED_AT_KEY);
-  const token = await _requireSyncToken(getAccessToken, 'pull');
+  let token = await _requireSyncToken(getAccessToken, 'pull');
 
   // Self-heal: if the local DB is empty, ignore any stored timestamp and do a
   // full pull. This recovers from a wiped DB or a stale timestamp after migration.
@@ -656,15 +705,23 @@ export async function pullFromServer(getAccessToken: () => Promise<string | null
   // Tables never yet held in full. On a first-ever sync there is no cursor and
   // everything comes down anyway, so the whole list is simply marked done.
   const bootstrapped = await _bootstrappedTables();
+  // v24, once: the link back-fill wrote project_id onto existing jobs, but a
+  // device from before v24 dropped those columns when it pulled them, so its
+  // cursor is already past them. Re-pull `sites` whole one time. Lives here, not
+  // in db/migrations.ts, because WatermelonDB migrations can't touch AsyncStorage.
+  const sitesRepullDone = (await AsyncStorage.getItem(BRIDGE_SITES_REPULL_KEY)) === '1';
+  if (!sitesRepullDone) bootstrapped.delete('sites');
   const needFull = lastPulledAt
     ? Object.keys(TABLE_MAP).filter(t => !bootstrapped.has(t))
     : [];
 
-  const { changes, current_ids, timestamp } = await SyncApi.pull(
-    token,
+  const pulled = await _withAuthRetry(getAccessToken, 'pull', token, t => SyncApi.pull(
+    t,
     lastPulledAt ?? undefined,
     needFull,
-  );
+  ));
+  token = pulled.token;
+  const { changes, current_ids, timestamp, bridge_phases } = pulled.result;
 
   const db = getDatabase();
 
@@ -690,6 +747,8 @@ export async function pullFromServer(getAccessToken: () => Promise<string | null
     customers:            await _buildMap('customers'),
     customer_sites:       await _buildMap('customer_sites'),
     site_areas:           await _buildMap('site_areas'),
+    // A job's project. Pulled before sites (server SYNC_TABLES order).
+    project_pick:         await _buildMap('project_pick'),
     sites:                await _buildMap('sites'),
     assemblies:           await _buildMap('assemblies'),
     machines:             await _buildMap('machines'),
@@ -714,6 +773,8 @@ export async function pullFromServer(getAccessToken: () => Promise<string | null
   const FK_DEFS: Record<string, Record<string, string>> = {
     customer_sites:      { customer_id: 'customers' },
     site_areas:          { customer_site_id: 'customer_sites' },
+    // So the pulled customer is a local UUID before the job form copies it.
+    project_pick:        { customer_id: 'customers' },
     assessments:         { site_id: 'sites', assembly_id: 'assemblies', machine_id: 'machines' },
     assemblies:          { site_id: 'sites', customer_site_id: 'customer_sites', area_id: 'site_areas' },
     machines:            { assembly_id: 'assemblies' },
@@ -726,7 +787,7 @@ export async function pullFromServer(getAccessToken: () => Promise<string | null
     floor_plan_markers:  { floor_plan_id: 'floor_plans', assembly_id: 'assemblies', machine_id: 'machines' },
     control_review_rounds: { site_id: 'sites' },
     control_reviews:       { round_id: 'control_review_rounds', eval_id: 'risk_evaluations' },
-    sites:                 { customer_id: 'customers', customer_site_id: 'customer_sites', area_id: 'site_areas' },
+    sites:                 { customer_id: 'customers', customer_site_id: 'customer_sites', area_id: 'site_areas', project_id: 'project_pick' },
     notepad_note:          { site_id: 'sites', ce_project_id: 'ce_projects' },
     asset_model_capture_sets: { assembly_id: 'assemblies', machine_id: 'machines' },
     site_routes:           { site_id: 'sites' },
@@ -852,6 +913,13 @@ export async function pullFromServer(getAccessToken: () => Promise<string | null
     // Only after the rows are written: a pull that failed halfway must ask for
     // the same tables again rather than record them as held.
     await _markBootstrapped(Object.keys(TABLE_MAP));
+    if (!sitesRepullDone) await AsyncStorage.setItem(BRIDGE_SITES_REPULL_KEY, '1');
+  }
+
+  // How far the Swimlane bridge rollout has got. The job form shows the Project
+  // field only from 1b (getBridgePhase). Absent from an older API: keep the last.
+  if (typeof bridge_phases === 'string') {
+    await AsyncStorage.setItem(BRIDGE_PHASES_KEY, bridge_phases);
   }
 
   // Cache the current user's server ID so offline creates can stamp assessor_id
@@ -883,7 +951,7 @@ export async function clearSyncTimestamp(): Promise<void> {
 // --------------------------------------------------------------------------
 // Push
 // --------------------------------------------------------------------------
-export async function pushToServer(getAccessToken: () => Promise<string | null>): Promise<void> {
+export async function pushToServer(getAccessToken: GetAccessToken): Promise<void> {
   const db = getDatabase();
   const token = await _requireSyncToken(getAccessToken, 'push');
 
@@ -983,7 +1051,7 @@ export async function pushToServer(getAccessToken: () => Promise<string | null>)
 
   if (!Object.keys(changes).length) return;
 
-  const response = await SyncApi.push(token, changes);
+  const { result: response } = await _withAuthRetry(getAccessToken, 'push', token, t => SyncApi.push(t, changes));
 
   // Update serverId on newly created records from the server's id_map
   if (response.id_map && Object.keys(response.id_map).length) {
@@ -1078,7 +1146,7 @@ export async function pushToServer(getAccessToken: () => Promise<string | null>)
 // --------------------------------------------------------------------------
 // Combined sync — push first (local wins for offline writes), then pull
 // --------------------------------------------------------------------------
-export async function sync(getAccessToken: () => Promise<string | null>): Promise<void> {
+export async function sync(getAccessToken: GetAccessToken): Promise<void> {
   try {
     await processPhotoQueue(getAccessToken);
   } catch (e) {
@@ -1113,12 +1181,34 @@ function _syncAuthError(phase: string): Error {
 }
 
 async function _requireSyncToken(
-  getAccessToken: () => Promise<string | null>,
+  getAccessToken: GetAccessToken,
   phase: 'pull' | 'push',
 ): Promise<string> {
   const token = await getAccessToken();
   if (!token) throw _syncAuthError(phase);
   return token;
+}
+
+/**
+ * Runs `call`, and on a 401 refreshes the token once and runs it again. Safe
+ * for push too: the server rejects a bad token before touching any record.
+ * Returns the token that worked so later calls in the same phase use it.
+ */
+async function _withAuthRetry<T>(
+  getAccessToken: GetAccessToken,
+  phase: 'pull' | 'push',
+  token: string,
+  call: (token: string) => Promise<T>,
+): Promise<{ result: T; token: string }> {
+  try {
+    return { result: await call(token), token };
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    console.warn(`[Sync] ${phase} got 401 — refreshing token and retrying once`);
+    const fresh = await getAccessToken({ forceRefresh: true });
+    if (!fresh) throw _syncAuthError(phase);
+    return { result: await call(fresh), token: fresh };
+  }
 }
 
 /** Server-side integer PK column name for each table */
@@ -1127,6 +1217,7 @@ function _pkFor(table: string): string {
     customers:            'customer_id',
     customer_sites:       'customer_site_id',
     site_areas:           'area_id',
+    project_pick:         'project_id',
     assessments:          'assessment_id',
     sites:                'site_id',
     assemblies:           'assembly_id',

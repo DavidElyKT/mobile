@@ -26,6 +26,7 @@ import { suggestCategories } from '@/services/categorySuggest';
 import { matchCategory } from '@/services/hseGuidance';
 import FocusWizardModal, { type FocusWizardModalRef, type WizardStep, type WizardSuggestion } from '@/components/FocusWizardModal';
 import PhotoAnnotationModal from '@/components/PhotoAnnotationModal';
+import { findSimilarMachines } from '@/utils/machineNameMatch';
 
 export default function NewMachineScreen() {
   const router = useRouter();
@@ -64,6 +65,42 @@ export default function NewMachineScreen() {
     [assembly?.siteId],
   );
   const hasFloorPlans = floorPlans.length > 0;
+  const siblingMachines = useQuery<Machine>(
+    db.get<Machine>('machines').query(Q.where('assembly_id', assembly_id ?? '')),
+    [assembly_id],
+  );
+
+  // Resolves true to carry on creating. A near-match offers to open the
+  // existing sub-machine instead, so its photos land on the right record.
+  function confirmNotDuplicate(name: string): Promise<boolean> {
+    const matches = findSimilarMachines(name, siblingMachines);
+    if (!matches.length) return Promise.resolve(true);
+    const first = matches[0];
+    const describe = (m: Machine) =>
+      m.description ? `${m.machineNameReference} – ${m.description}` : m.machineNameReference;
+    const message = matches.length === 1
+      ? `${describe(first)} is already on this asset. To add photos or details to it, open it instead.`
+      : `These are already on this asset:\n${matches.slice(0, 4).map(describe).join('\n')}\n\nTo add photos or details to one, open it instead.`;
+    return new Promise(resolve => {
+      Alert.alert('Already on this asset?', message, [
+        { text: 'Back', style: 'cancel', onPress: () => resolve(false) },
+        {
+          text: `Open ${first.machineNameReference}`,
+          onPress: () => {
+            resolve(false);
+            setFocusModeOpen(false);
+            router.replace({ pathname: '/(app)/machines/[id]', params: { id: first.id } });
+          },
+        },
+        { text: 'Create new anyway', onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+  }
+
+  async function handleWizardBeforeNext(stepKey: string, data: Record<string, any>): Promise<boolean> {
+    if (stepKey !== 'machineNameReference') return true;
+    return confirmNotDuplicate((data.machineNameReference || '').trim());
+  }
 
   const { categorySuggestions, useSuggestions } = useMachineSuggestions(db, machineCategory);
 
@@ -383,6 +420,7 @@ export default function NewMachineScreen() {
 
   async function handleSaveAndMark() {
     if (!nameRef.trim()) { setError('Machine name/reference is required.'); return; }
+    if (!(await confirmNotDuplicate(nameRef.trim()))) return;
     setSaving(true);
     try {
       const newMachine = await db.write(async () => {
@@ -416,6 +454,7 @@ export default function NewMachineScreen() {
 
   async function handleSave() {
     if (!nameRef.trim()) { setError('Machine name/reference is required.'); return; }
+    if (!(await confirmNotDuplicate(nameRef.trim()))) return;
     setSaving(true);
     try {
       // Write locally immediately
@@ -591,6 +630,7 @@ export default function NewMachineScreen() {
       ref={wizardRef}
       visible={focusModeOpen}
       steps={machineFocusSteps}
+      beforeNext={handleWizardBeforeNext}
       onSave={handleFocusSave}
       onClose={() => setFocusModeOpen(false)}
       getSuccessDetail={(d) => {

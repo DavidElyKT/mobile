@@ -25,6 +25,7 @@ import FloorPlanMarker from '@/db/models/FloorPlanMarker.model';
 import RiskEvaluation from '@/db/models/RiskEvaluation.model';
 import CachedImage from '@/components/CachedImage';
 import HseGuidanceCard from '@/components/HseGuidanceCard';
+import { SafetyFunctionTestsChips, type SafetyFunctionTests } from '@/components/SafetyFunctionTestsField';
 import ModelShots from '@/components/ModelShots';
 import { saveModelPhotos, loadSupplementaryShots, NO_SHOTS, type SupplementaryShots } from '@/services/modelPhotos';
 
@@ -142,6 +143,22 @@ export default function MachineDetailScreen() {
       Alert.alert('Delete failed', e.message);
     } finally {
       setDeleting(false);
+    }
+  }
+
+  // Saved on tap: this screen has no Save button, and marking tests done
+  // should not need a trip into Edit.
+  async function handleSafetyTestsChange(value: SafetyFunctionTests | null) {
+    if (!machine) return;
+    try {
+      await db.write(async () => {
+        await machine.update(m => {
+          m.safetyFunctionTests = value;
+          m.isSynced = false;
+        });
+      });
+    } catch (e: any) {
+      Alert.alert('Could not save', e?.message ?? String(e));
     }
   }
 
@@ -282,6 +299,17 @@ export default function MachineDetailScreen() {
               <Text style={styles.infoLabel}>Serial</Text>
               <Text style={styles.infoValue}>{machine.serialNumber}</Text>
             </View>
+          ) : null}
+          <View style={styles.infoRow}>
+            <Feather name="shield" size={19} color={Colors.textMuted} />
+            <Text style={styles.infoLabel}>Safety tests</Text>
+          </View>
+          <SafetyFunctionTestsChips
+            value={(machine.safetyFunctionTests as SafetyFunctionTests | null) ?? null}
+            onChange={handleSafetyTestsChange}
+          />
+          {machine.safetyFunctionTestsNotes ? (
+            <Text style={styles.desc}>{machine.safetyFunctionTestsNotes}</Text>
           ) : null}
           {machine.description ? (
             <Text style={styles.desc}>{machine.description}</Text>

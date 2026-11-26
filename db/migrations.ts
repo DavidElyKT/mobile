@@ -684,5 +684,56 @@ export default schemaMigrations({
         }),
       ],
     },
+    // Server migration 093. See schema.ts v24.
+    {
+      toVersion: 24,
+      steps: [
+        createTable({
+          name: 'project_pick',
+          columns: [
+            { name: 'server_id', type: 'number', isOptional: true },
+            { name: 'project_number', type: 'string', isOptional: true },
+            { name: 'name', type: 'string', isOptional: true },
+            { name: 'customer_id', type: 'string', isOptional: true },
+            { name: 'customer_name', type: 'string', isOptional: true },
+            { name: 'is_open', type: 'boolean' },
+            { name: 'created_at', type: 'number' },
+            { name: 'updated_at', type: 'number' },
+          ],
+        }),
+        addColumns({
+          table: 'sites',
+          columns: [
+            { name: 'project_id', type: 'string', isOptional: true },
+            { name: 'link_later_at', type: 'string', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    // Server migration 106. See schema.ts v25.
+    {
+      toVersion: 25,
+      steps: [
+        addColumns({
+          table: 'machines',
+          columns: [
+            { name: 'safety_function_tests', type: 'string', isOptional: true },
+            { name: 'safety_function_tests_notes', type: 'string', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    // Server migration 107. See schema.ts v26.
+    {
+      toVersion: 26,
+      steps: [
+        addColumns({
+          table: 'risk_evaluations',
+          columns: [
+            { name: 'library_source_eval_id', type: 'number', isOptional: true },
+          ],
+        }),
+      ],
+    },
   ],
 });

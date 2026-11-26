@@ -26,7 +26,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
-  getAccessToken: () => Promise<string | null>;
+  getAccessToken: (opts?: { forceRefresh?: boolean }) => Promise<string | null>;
   /**
    * Whether this user may sign off on one project's work: approve its risk
    * evaluations, send them back for revision, approve its control review
@@ -137,9 +137,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setReviewAccess(null);
   }
 
-  async function getAccessToken(): Promise<string | null> {
+  async function getAccessToken(opts?: { forceRefresh?: boolean }): Promise<string | null> {
     if (!tokens) return null;
-    if (!isTokenExpired(tokens)) return tokens.accessToken;
+    const forced = !!opts?.forceRefresh;
+    // forceRefresh: the server said 401 to a token this device thinks is fresh
+    // — a phone clock out by more than the 60s margin does that.
+    if (!forced && !isTokenExpired(tokens)) return tokens.accessToken;
 
     if (tokens.refreshToken) {
       const refreshed = await refreshAccessToken(tokens.refreshToken);
@@ -149,6 +152,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    // A failed forced refresh may just be no signal: report it, don't sign out.
+    if (forced) return null;
     await signOut();
     return null;
   }

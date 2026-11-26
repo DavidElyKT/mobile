@@ -11,6 +11,7 @@ import { Colors } from '@/constants/Colors';
 import PhotoPicker from '@/components/PhotoPicker';
 import ModelShots from '@/components/ModelShots';
 import MachineCategoryField from '@/components/MachineCategoryField';
+import SafetyFunctionTestsField, { type SafetyFunctionTests } from '@/components/SafetyFunctionTestsField';
 import { saveModelPhotos, loadSupplementaryShots, NO_SHOTS, type SupplementaryShots } from '@/services/modelPhotos';
 import DemoModeBlocked from '@/components/DemoModeBlocked';
 import { isDemoSite } from '@/utils/demoMode';
@@ -38,6 +39,8 @@ export default function EditMachineScreen() {
   const [description, setDescription] = useState('');
   const [pictureUrl, setPictureUrl] = useState<string | null>(null);
   const [nameplateUrl, setNameplateUrl] = useState<string | null>(null);
+  const [safetyTests, setSafetyTests] = useState<SafetyFunctionTests | null>(null);
+  const [safetyTestsNotes, setSafetyTestsNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingAnnotation, setPendingAnnotation] = useState<{ uri: string; field: 'pictureUrl' | 'nameplateUrl' } | null>(null);
@@ -71,6 +74,8 @@ export default function EditMachineScreen() {
       setDescription(rec.description ?? '');
       setPictureUrl(rec.pictureUrl ?? null);
       setNameplateUrl(rec.nameplatePhotoUrl ?? null);
+      setSafetyTests((rec.safetyFunctionTests as SafetyFunctionTests | null) ?? null);
+      setSafetyTestsNotes(rec.safetyFunctionTestsNotes ?? '');
       setLoading(false);
     })();
   }, [db, id, isDemoMode]);
@@ -102,6 +107,8 @@ export default function EditMachineScreen() {
           m.description = description.trim();
           m.pictureUrl = pictureUrl;
           m.nameplatePhotoUrl = nameplateUrl;
+          m.safetyFunctionTests = safetyTests;
+          m.safetyFunctionTestsNotes = safetyTestsNotes.trim() || null;
           m.isSynced = false;
         });
       });
@@ -183,6 +190,15 @@ export default function EditMachineScreen() {
       <Text style={styles.label}>Description</Text>
       <TextInput style={[styles.input, styles.multiline]} value={description} onChangeText={setDescription}
         placeholder="Optional description" placeholderTextColor={Colors.textLight} multiline numberOfLines={3} />
+
+      <SafetyFunctionTestsField
+        value={safetyTests}
+        notes={safetyTestsNotes}
+        onChange={setSafetyTests}
+        onNotesChange={setSafetyTestsNotes}
+        labelStyle={styles.label}
+        inputStyle={styles.input}
+      />
 
       <Text style={styles.label}>Photos</Text>
       <View style={styles.photoRow}>

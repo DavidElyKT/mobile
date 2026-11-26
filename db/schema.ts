@@ -64,8 +64,22 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
 //      asset's own category, matched to HSE guidance like a sub-machine's.
 //      Synced both ways. Existing rows get NULL until the next pull.
 
+// v24: the job's numbered project (server migration 093, the Swimlane bridge).
+//      project_pick is the offline picker (pull-only); sites gains project_id
+//      (a push only ever fills a NULL server-side) and link_later_at (pulled
+//      for the label, server-owned). Nothing
+//      on screen changes until the server's bridge_phases reaches 1b. A one-time
+//      flag in services/sync.ts re-pulls `sites` so back-filled links arrive.
+
+// v25: safety_function_tests + safety_function_tests_notes on machines (server
+//      migration 106). Synced both ways. NULL = not recorded.
+
+// v26: library_source_eval_id on risk_evaluations (server migration 107). The
+//      server eval_id of the library item whose wording was applied unchanged;
+//      the AI lookup then never rewrites it. Pushed set-only, never cleared.
+
 export default appSchema({
-  version: 23,
+  version: 26,
   tables: [
     tableSchema({
       name: 'checklist_frameworks',
@@ -90,6 +104,19 @@ export default appSchema({
       columns: [
         { name: 'server_id', type: 'number', isOptional: true },
         { name: 'customer_name', type: 'string' },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
+      ],
+    }),
+    tableSchema({
+      name: 'project_pick',
+      columns: [
+        { name: 'server_id', type: 'number', isOptional: true },
+        { name: 'project_number', type: 'string', isOptional: true },
+        { name: 'name', type: 'string', isOptional: true },
+        { name: 'customer_id', type: 'string', isOptional: true },
+        { name: 'customer_name', type: 'string', isOptional: true },
+        { name: 'is_open', type: 'boolean' },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
       ],
@@ -148,7 +175,12 @@ export default appSchema({
         // pick. Still what a job created offline stamps its new assets with.
         { name: 'customer_site_id', type: 'string', isOptional: true },
         { name: 'area_id', type: 'string', isOptional: true },
+        // Deliberately NOT optional, although a Link later job has no number
+        // from 1b: a NULL from the server is stored as '', which every screen
+        // already treats as "no number".
         { name: 'project_number', type: 'string' },
+        { name: 'project_id', type: 'string', isOptional: true },
+        { name: 'link_later_at', type: 'string', isOptional: true },
         { name: 'project_description', type: 'string', isOptional: true },
         { name: 'assessor_id', type: 'number' },
         { name: 'assessor_name', type: 'string', isOptional: true },
@@ -203,6 +235,8 @@ export default appSchema({
         { name: 'description', type: 'string', isOptional: true },
         { name: 'picture_url', type: 'string', isOptional: true },
         { name: 'nameplate_photo_url', type: 'string', isOptional: true },
+        { name: 'safety_function_tests', type: 'string', isOptional: true },
+        { name: 'safety_function_tests_notes', type: 'string', isOptional: true },
         { name: 'is_synced', type: 'boolean' },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
@@ -339,6 +373,7 @@ export default appSchema({
         // joining the original assessment's list silently. Null on every
         // evaluation from the normal PUWER flow.
         { name: 'control_review_round_id', type: 'string', isOptional: true },
+        { name: 'library_source_eval_id', type: 'number', isOptional: true },
         { name: 'is_synced', type: 'boolean' },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },

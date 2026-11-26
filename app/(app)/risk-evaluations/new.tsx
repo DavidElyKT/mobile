@@ -43,13 +43,31 @@ import Machine from '@/db/models/Machine.model';
 import Assembly from '@/db/models/Assembly.model';
 import Site from '@/db/models/Site.model';
 
+// Library items are authoritative in their reviewed form: the Administrator's
+// edited text wins over what was typed on site. Project evals keep site text.
+function libraryEdit(ev: RiskEvaluation, edited: string | null) {
+  return ev.isLibraryItem ? edited?.trim() || '' : '';
+}
+
 function getWhatMightGoWrongValue(ev: RiskEvaluation) {
-  return ev.whatMightGoWrong?.trim() || ev.hazardDescription || '';
+  return libraryEdit(ev, ev.editedHazard) || ev.whatMightGoWrong?.trim() || ev.hazardDescription || '';
+}
+
+function getReferenceValue(ev: RiskEvaluation) {
+  return libraryEdit(ev, ev.editedReference) || ev.nonComplianceReference || '';
+}
+
+function getControlValue(ev: RiskEvaluation) {
+  return libraryEdit(ev, ev.editedControl) || ev.controlDescription || '';
 }
 
 function getMovementSummary(ev: RiskEvaluation) {
   return parseHazardousMovementTypes(ev.hazardousMovementTypes).join(', ');
 }
+
+// Focus Mode's sub-machine step: the explicit "not on a sub-machine" answer.
+const ASSET_LEVEL_LABEL = 'On the asset itself (no sub-machine)';
+const ASSET_LEVEL_VALUE = '__asset__';
 
 export default function NewRiskEvaluationScreen() {
   const router = useRouter();
@@ -97,6 +115,10 @@ export default function NewRiskEvaluationScreen() {
   const [libraryTitleSuggestions, setLibraryTitleSuggestions] = useState<RiskEvaluation[]>([]);
   const textSuggestionLocked = useRef(false);
   const titleSuggestionLocked = useRef(false);
+  // The library item last applied in full, and its wording. Linked on save
+  // (library_source_eval_id) only if the assessor kept that wording, so the AI
+  // lookup never rewrites authoritative text — nor locks text they changed.
+  const appliedLibraryRef = useRef<{ serverId: number; hazard: string; control: string } | null>(null);
 
   const [iso13857Open, setIso13857Open] = useState(false);
 
@@ -113,12 +135,12 @@ export default function NewRiskEvaluationScreen() {
       field: 'title' | 'hazard',
       isLibrary: boolean,
     ): WizardSuggestion {
-      const hazardText = ev.whatMightGoWrong?.trim() || ev.hazardDescription || '';
+      const hazardText = getWhatMightGoWrongValue(ev);
       return {
-        label: field === 'title' ? (ev.nonComplianceReference ?? '') : hazardText,
+        label: field === 'title' ? getReferenceValue(ev) : hazardText,
         isLibrary,
         apply: () => ({
-          nonComplianceReference: ev.nonComplianceReference ?? '',
+          nonComplianceReference: getReferenceValue(ev),
           whatMightGoWrong: hazardText,
           hazardCategories: parseHazardCategories(ev.hazardCategory),
           hazardousMovementTypes: parseHazardousMovementTypes(ev.hazardousMovementTypes),
@@ -136,7 +158,7 @@ export default function NewRiskEvaluationScreen() {
         if (trimmed.length < 2) return [];
         const lower = trimmed.toLowerCase();
         const lib = libraryEvals
-          .filter(ev => ev.nonComplianceReference?.toLowerCase().includes(lower))
+          .filter(ev => getReferenceValue(ev).toLowerCase().includes(lower))
           .slice(0, 4)
           .map(ev => evalToSuggestion(ev, 'title', true));
         const libLabels = new Set(lib.map(s => s.label));
@@ -154,7 +176,7 @@ export default function NewRiskEvaluationScreen() {
       if (!words.length) return [];
 
       const haystackOf = (ev: RiskEvaluation) =>
-        `${ev.whatMightGoWrong?.trim() ?? ''} ${ev.hazardDescription ?? ''}`.toLowerCase();
+        `${getWhatMightGoWrongValue(ev)} ${ev.hazardDescription ?? ''}`.toLowerCase();
       const scoreEvals = (evals: RiskEvaluation[]) =>
         evals
           .map(ev => ({ ev, score: words.filter(w => haystackOf(ev).includes(w)).length }))
@@ -170,13 +192,18 @@ export default function NewRiskEvaluationScreen() {
       return [...lib, ...proj].slice(0, 6);
     }
 
+    // No Skip: a skipped step filed hazards meant for a sub-machine on the
+    // asset itself. "On the asset" is an answer the assessor has to choose.
     const subMachineStep: WizardStep | null = subMachines.length > 0 ? {
       key: 'machineId',
       type: 'single-select',
       question: 'Which sub-machine is this hazard on?',
-      options: subMachines.map(m => m.machineNameReference),
-      optionValueMap: Object.fromEntries(subMachines.map(m => [m.machineNameReference, m.id])),
-      skippable: true,
+      options: [ASSET_LEVEL_LABEL, ...subMachines.map(m => m.machineNameReference)],
+      optionValueMap: {
+        [ASSET_LEVEL_LABEL]: ASSET_LEVEL_VALUE,
+        ...Object.fromEntries(subMachines.map(m => [m.machineNameReference, m.id])),
+      },
+      required: true,
       searchable: true,
     } : null;
 
@@ -319,7 +346,9 @@ export default function NewRiskEvaluationScreen() {
 
     const createdBy = (await getCachedUserId()) ?? 0;
     // Focus mode captures the sub-machine via the wizard; fall back to URL param.
-    const effectiveMachineId = wizardData.machineId ?? machine_id ?? null;
+    const effectiveMachineId = wizardData.machineId === ASSET_LEVEL_VALUE
+      ? null
+      : (wizardData.machineId ?? machine_id ?? null);
     // Which job this hazard was found on. For an asset being re-assessed that is
     // NOT the job that created it — see services/jobContext.
     const jobSiteId = await resolveJobSiteId(db, { assemblyId: assembly_id, siteId: site_id });
@@ -562,7 +591,7 @@ export default function NewRiskEvaluationScreen() {
     }
     const lower = trimmed.toLowerCase();
     const matches = libraryEvals
-      .filter(ev => ev.nonComplianceReference?.toLowerCase().includes(lower))
+      .filter(ev => getReferenceValue(ev).toLowerCase().includes(lower))
       .slice(0, 4);
     setLibraryTitleSuggestions(matches);
   }, [hazardTitle, libraryEvals]);
@@ -570,7 +599,7 @@ export default function NewRiskEvaluationScreen() {
   function applyTitleSuggestion(ev: RiskEvaluation) {
     titleSuggestionLocked.current = true;
     textSuggestionLocked.current = true;
-    setHazardTitle(ev.nonComplianceReference ?? '');
+    setHazardTitle(getReferenceValue(ev));
     setWhatMightGoWrong(getWhatMightGoWrongValue(ev));
     setHazardousMovementTypes(parseHazardousMovementTypes(ev.hazardousMovementTypes));
     setHazardCategories(parseHazardCategories(ev.hazardCategory));
@@ -582,12 +611,15 @@ export default function NewRiskEvaluationScreen() {
 
   function applySuggestion(ev: RiskEvaluation) {
     textSuggestionLocked.current = true;
+    appliedLibraryRef.current = ev.isLibraryItem && ev.serverId != null
+      ? { serverId: ev.serverId, hazard: getWhatMightGoWrongValue(ev).trim(), control: getControlValue(ev).trim() }
+      : null;
     setWhatMightGoWrong(getWhatMightGoWrongValue(ev));
     setHazardousMovementTypes(parseHazardousMovementTypes(ev.hazardousMovementTypes));
     setHazardCategories(parseHazardCategories(ev.hazardCategory));
     setPreControlSeverity(ev.preControlSeverity);
     setPreControlProbability(ev.preControlProbability);
-    setControlDescription(ev.controlDescription ?? '');
+    setControlDescription(getControlValue(ev));
     setPostControlSeverity(ev.postControlSeverity);
     setPostControlProbability(ev.postControlProbability);
     setIsSafetyFunction(ev.isSafetyFunction ?? null);
@@ -597,6 +629,7 @@ export default function NewRiskEvaluationScreen() {
   }
 
   function resetForm() {
+    appliedLibraryRef.current = null;
     titleSuggestionLocked.current = false;
     textSuggestionLocked.current = false;
     setHazardTitle(question_number ?? '');
@@ -641,6 +674,12 @@ export default function NewRiskEvaluationScreen() {
       const createdBy = (await getCachedUserId()) ?? 0;
       const effectiveMachineId = selectedMachineId ?? machine_id ?? null;
       const rawHazardText = whatMightGoWrong.trim();
+      const library = appliedLibraryRef.current;
+      const librarySourceEvalId = library
+        && library.hazard === rawHazardText
+        && library.control === controlDescription.trim()
+        ? library.serverId
+        : null;
       const jobSiteId = await resolveJobSiteId(db, { assemblyId: assembly_id, siteId: site_id });
 
       const newEval = await db.write(async () => {
@@ -667,6 +706,7 @@ export default function NewRiskEvaluationScreen() {
           ev.postControlRating = postRisk?.rating ?? null;
           ev.isSafetyFunction = isSafetyFunction;
           ev.requiredPerformanceLevel = isSafetyFunction ? requiredPerformanceLevel : null;
+          ev.librarySourceEvalId = librarySourceEvalId;
           ev.createdBy = createdBy;
           ev.isSynced = false;
         });
@@ -766,7 +806,7 @@ export default function NewRiskEvaluationScreen() {
               {libraryTitleSuggestions.map(ev => (
                 <Pressable key={ev.id} style={styles.suggestionCardLibrary} onPress={() => applyTitleSuggestion(ev)}>
                   <Text style={styles.libraryBadge}>Authoritative</Text>
-                  <Text style={styles.suggestionRef}>{ev.nonComplianceReference}</Text>
+                  <Text style={styles.suggestionRef}>{getReferenceValue(ev)}</Text>
                   <Text style={styles.suggestionDesc} numberOfLines={2}>{getWhatMightGoWrongValue(ev)}</Text>
                 </Pressable>
               ))}
