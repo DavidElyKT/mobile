@@ -49,9 +49,9 @@ const BOOTSTRAPPED_TABLES_KEY = 'sync_bootstrapped_tables';
 /** Set once `sites` has been re-pulled whole after the v24 upgrade (see pullFromServer). */
 const BRIDGE_SITES_REPULL_KEY = 'sync_bridge_v24_sites_repulled';
 
-/** The server's bridge_phases from the last pull: '0', '1a', '1b', '1c', '2', '3' or '4'. */
+/** The server's bridge_phases from the last pull: '0', '1a', '1b', '1c', '1d', '2', '3' or '4'. */
 const BRIDGE_PHASES_KEY = 'sync_bridge_phases';
-const BRIDGE_PHASES = ['0', '1a', '1b', '1c', '2', '3', '4'] as const;
+const BRIDGE_PHASES = ['0', '1a', '1b', '1c', '1d', '2', '3', '4'] as const;
 export type BridgePhase = (typeof BRIDGE_PHASES)[number];
 
 /**
