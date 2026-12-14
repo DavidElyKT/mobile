@@ -188,8 +188,8 @@ export default function SiteDetailScreen() {
       Alert.alert(
         'Sync required',
         mode === 'control'
-          ? 'Sync this job before starting a control review.'
-          : 'Sync this job before entering review mode.',
+          ? 'Sync this project before starting a control review.'
+          : 'Sync this project before entering review mode.',
       );
       return;
     }
@@ -237,7 +237,7 @@ export default function SiteDetailScreen() {
           serverId: site.serverId,
           isSynced: site.isSynced,
         });
-        Alert.alert('Delete unavailable', 'Sync this job before deleting so it does not reappear.');
+        Alert.alert('Delete unavailable', 'Sync this project before deleting so it does not reappear.');
         return;
       }
 
@@ -666,11 +666,11 @@ export default function SiteDetailScreen() {
 
         {/* Project Risk Evaluations */}
         <Pressable style={styles.sectionHeader} onPress={() => setRiskEvalsCollapsed(v => !v)}>
-          <Text style={styles.sectionTitle}>Job Risk Evaluations</Text>
+          <Text style={styles.sectionTitle}>Project Risk Evaluations</Text>
           <Feather name={riskEvalsCollapsed ? 'chevron-down' : 'chevron-up'} size={18} color={Colors.textMuted} />
         </Pressable>
         {!riskEvalsCollapsed && (riskEvals.length === 0 ? (
-          <Text style={styles.empty}>No job risk evaluations yet.</Text>
+          <Text style={styles.empty}>No project risk evaluations yet.</Text>
         ) : (
           [...riskEvals].sort((a, b) => (a.hazardCategory ?? '').localeCompare(b.hazardCategory ?? '') || a.hazardDescription.localeCompare(b.hazardDescription)).map((ev) => {
             const preColour = RATING_COLOURS[ev.preControlRating as RiskLevel] ?? Colors.textMuted;
@@ -684,7 +684,7 @@ export default function SiteDetailScreen() {
               >
                 <View style={[styles.riskRatingBar, { backgroundColor: preColour }]} />
                 <View style={styles.riskCardBody}>
-                  <Text style={styles.riskCategory}>{ev.nonComplianceReference || ev.hazardCategory || 'Job Risk Evaluation'}</Text>
+                  <Text style={styles.riskCategory}>{ev.nonComplianceReference || ev.hazardCategory || 'Project Risk Evaluation'}</Text>
                   <Text style={styles.riskDesc} numberOfLines={1}>{summaryText}</Text>
                 </View>
                 <View style={styles.riskRatingPills}>
@@ -709,7 +709,7 @@ export default function SiteDetailScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Feather name="alert-triangle" size={34} color={Colors.danger} style={{ marginBottom: 14 }} />
-            <Text style={styles.modalTitle}>Delete Job?</Text>
+            <Text style={styles.modalTitle}>Delete Project?</Text>
             <Text style={styles.modalBody}>
               This will permanently delete this project and all its assets, sub-machines, checklists, and risk evaluations. This cannot be undone.
             </Text>
@@ -721,7 +721,7 @@ export default function SiteDetailScreen() {
               <View style={[styles.checkbox, deletePhotos && styles.checkboxChecked]}>
                 {deletePhotos && <Feather name="check" size={14} color="#fff" />}
               </View>
-              <Text style={styles.checkboxLabel}>Also permanently delete all photos associated with this job</Text>
+              <Text style={styles.checkboxLabel}>Also permanently delete all photos associated with this project</Text>
             </Pressable>
             {deletePhotos && (
               <Text style={styles.photoWarning}>
@@ -767,7 +767,7 @@ export default function SiteDetailScreen() {
                 style={styles.fabMenuItem}
                 onPress={() => { setFabOpen(false); router.push({ pathname: '/(app)/risk-evaluations/new', params: { site_id: id } }); }}
               >
-                <Text style={styles.fabMenuLabel}>Job Risk Evaluation</Text>
+                <Text style={styles.fabMenuLabel}>Project Risk Evaluation</Text>
                 <View style={[styles.fabMenuBtn, { backgroundColor: Colors.danger }]}>
                   <Feather name="alert-triangle" size={22} color="#fff" />
                 </View>

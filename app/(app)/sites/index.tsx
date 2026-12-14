@@ -109,10 +109,10 @@ export default function ProjectsListScreen() {
           <Feather name="folder" size={38} color={Colors.border} />
           <Text style={styles.emptyText}>
             {search
-              ? 'No jobs match your search.'
+              ? 'No projects match your search.'
               : isDemoMode
-                ? 'The demo job is not on this device yet. Pull to sync.'
-                : 'No jobs yet.'}
+                ? 'The demo project is not on this device yet. Pull to sync.'
+                : 'No projects yet.'}
           </Text>
         </View>
       ) : (
@@ -169,7 +169,7 @@ export default function ProjectsListScreen() {
       {!isDemoMode && (
         <Pressable style={styles.fab} onPress={() => router.push('/(app)/sites/new')}>
           <Feather name="plus" size={24} color="#fff" />
-          <Text style={styles.fabText}>New Job</Text>
+          <Text style={styles.fabText}>New Project</Text>
         </Pressable>
       )}
     </View>

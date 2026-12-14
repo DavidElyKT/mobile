@@ -660,7 +660,7 @@ export default function ChecklistDetailScreen() {
                           presence of a job: as of Phase 3 an asset checklist
                           carries the job on site_id too, so reading site_id
                           here would call every hazard a project one. */}
-                      {checklist.assemblyId ? '+ Add Risk Evaluation' : '+ Add Job Risk Evaluation'}
+                      {checklist.assemblyId ? '+ Add Risk Evaluation' : '+ Add Project Risk Evaluation'}
                     </Text>
                   </Pressable>
                 )}

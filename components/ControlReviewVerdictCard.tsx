@@ -209,7 +209,7 @@ function MachineHeader({
     <View style={styles.machineCard}>
       <View style={styles.machineRow}>
         <Feather name="box" size={16} color={ACCENT} />
-        <Text style={styles.machineName} numberOfLines={2}>{assetName || 'Job level'}</Text>
+        <Text style={styles.machineName} numberOfLines={2}>{assetName || 'Project level'}</Text>
       </View>
       {subMachineName ? (
         <View style={styles.machineRow}>
@@ -310,7 +310,7 @@ function ClaimBlock({ review, onOpenPhoto }: { review: ControlReview; onOpenPhot
 interface Props {
   review: ControlReview;
   evaluation: RiskEvaluation | null;
-  /** The asset (assembly) this evaluation hangs off, or 'Job Level'. */
+  /** The asset (assembly) this evaluation hangs off, or 'Project Level'. */
   assetName: string;
   /** The sub-machine, when the evaluation is against one. */
   subMachineName: string | null;

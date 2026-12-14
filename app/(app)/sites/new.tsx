@@ -401,7 +401,7 @@ export default function NewSiteScreen() {
         onPress={handleSave}
         disabled={saving}
       >
-        {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Create Job</Text>}
+        {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Create Project</Text>}
       </Pressable>
     </ScrollView>
   );

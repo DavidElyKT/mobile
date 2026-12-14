@@ -68,7 +68,7 @@ export default function SettingsScreen() {
     Alert.alert(
       'Clear cached photos',
       'Photos will load from the network again, so they will not be available on site without a ' +
-      'signal until a job is cached again. Nothing is deleted from the server.',
+      'signal until a project is cached again. Nothing is deleted from the server.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

@@ -51,7 +51,7 @@ export default function AppLayout() {
         name="routes/[id]"
         options={{ headerStyle: { backgroundColor: '#047857' }, headerTintColor: '#fff' }}
       />
-      <Stack.Screen name="sites/index" options={{ title: 'Jobs' }} />
+      <Stack.Screen name="sites/index" options={{ title: 'Projects' }} />
       <Stack.Screen name="sites/new" options={{ presentation: 'modal' }} />
       <Stack.Screen name="sites/[id]" />
       <Stack.Screen name="assemblies/new" options={{ presentation: 'modal' }} />

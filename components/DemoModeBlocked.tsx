@@ -16,7 +16,7 @@ export default function DemoModeBlocked() {
         This record belongs to customer data outside the demo workshop project.
       </Text>
       <Pressable style={styles.button} onPress={() => router.replace('/(app)/sites')}>
-        <Text style={styles.buttonText}>Go to demo jobs</Text>
+        <Text style={styles.buttonText}>Go to demo projects</Text>
       </Pressable>
     </View>
   );

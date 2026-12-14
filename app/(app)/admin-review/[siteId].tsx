@@ -1127,7 +1127,7 @@ export default function AdminReviewScreen() {
 
   const enriched = useMemo<EvalWithContext[]>(() => {
     return allEvals.map(ev => {
-      let assemblyName = 'Job Level';
+      let assemblyName = 'Project Level';
       let machineName: string | null = null;
 
       if (ev.machineId) {
@@ -1306,7 +1306,7 @@ export default function AdminReviewScreen() {
             <Text style={styles.emptyText}>
               {search || countActiveFilters(filters) > 0
                 ? 'No evaluations match your filters.'
-                : 'No risk evaluations for this job.'}
+                : 'No risk evaluations for this project.'}
             </Text>
           </View>
         ) : (

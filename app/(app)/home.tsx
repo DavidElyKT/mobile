@@ -121,14 +121,14 @@ export default function DashboardScreen() {
           style={[styles.actionCard, styles.actionCardBlue]}
           onPress={() => {
             if (isDemoMode) {
-              Alert.alert('Demo mode', 'New jobs are disabled while demo mode is on.');
+              Alert.alert('Demo mode', 'New projects are disabled while demo mode is on.');
               return;
             }
             router.push('/(app)/sites/new');
           }}
         >
           <Feather name="folder" size={38} color="#fff" />
-          <Text style={styles.actionCardText}>New{'\n'}Job</Text>
+          <Text style={styles.actionCardText}>New{'\n'}Project</Text>
         </Pressable>
 
         <Pressable
@@ -136,7 +136,7 @@ export default function DashboardScreen() {
           onPress={() => router.push('/(app)/sites')}
         >
           <Feather name="file-text" size={38} color="#fff" />
-          <Text style={styles.actionCardText}>View{'\n'}Jobs</Text>
+          <Text style={styles.actionCardText}>View{'\n'}Projects</Text>
         </Pressable>
       </View>
 
@@ -155,7 +155,7 @@ export default function DashboardScreen() {
       </Pressable>
 
       <Pressable style={styles.sectionRow} onPress={() => setRecentCollapsed(v => !v)}>
-        <Text style={styles.sectionTitle}>Recent Jobs</Text>
+        <Text style={styles.sectionTitle}>Recent Projects</Text>
         <Feather name={recentCollapsed ? 'chevron-down' : 'chevron-up'} size={18} color={Colors.textMuted} />
       </Pressable>
 
@@ -163,7 +163,7 @@ export default function DashboardScreen() {
         recentSites.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>
-              {isDemoMode ? 'The demo job is not on this device yet. Pull to sync.' : 'No jobs yet. Tap New Job to get started.'}
+              {isDemoMode ? 'The demo project is not on this device yet. Pull to sync.' : 'No projects yet. Tap New Project to get started.'}
             </Text>
           </View>
         ) : (
