@@ -160,6 +160,7 @@ const FocusWizardModal = forwardRef<FocusWizardModalRef, Props>(function FocusWi
   const [data, setData] = useState<Record<string, any>>(initialData);
   const [isDone, setIsDone] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [definitionsTopic, setDefinitionsTopic] = useState<RiskDefinitionTopic | null>(null);
@@ -247,6 +248,9 @@ const FocusWizardModal = forwardRef<FocusWizardModalRef, Props>(function FocusWi
   // ---------------------------------------------------------------------------
 
   async function triggerSave() {
+    // Synchronous: isSaving disables the button only after a re-render.
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
     setSaveError(null);
     try {
@@ -255,6 +259,7 @@ const FocusWizardModal = forwardRef<FocusWizardModalRef, Props>(function FocusWi
     } catch (e: any) {
       setSaveError(e.message ?? 'Save failed');
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   }

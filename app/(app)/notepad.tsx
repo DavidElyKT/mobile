@@ -61,6 +61,7 @@ import NotepadNote, { type NotepadJobKind } from '@/db/models/NotepadNote.model'
 import Site from '@/db/models/Site.model';
 import CEProject from '@/db/models/CEProject.model';
 import { jobNumberLabel, useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 
 const LAST_JOB_KEY = 'notepad_last_job';
 
@@ -126,6 +127,7 @@ export default function NotepadScreen() {
   // clean image left; null means it was never drawn on.
   const [photoOriginalUri, setPhotoOriginalUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const singleFlight = useSingleFlight();
 
   const [editing, setEditing] = useState<NotepadNote | null>(null);
   const [editText, setEditText] = useState('');
@@ -301,7 +303,7 @@ export default function NotepadScreen() {
 
   const canSave = !!job && (body.trim().length > 0 || !!photoUri) && !saving;
 
-  async function handleSave() {
+  const handleSave = singleFlight(async function handleSave() {
     if (!job || !canSave) return;
     setSaving(true);
     try {
@@ -355,7 +357,7 @@ export default function NotepadScreen() {
     } finally {
       setSaving(false);
     }
-  }
+  });
 
   /**
    * Which photo the original belongs to matters as much as keeping it.

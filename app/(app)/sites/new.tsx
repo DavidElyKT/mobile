@@ -21,6 +21,7 @@ import CustomerSite from '@/db/models/CustomerSite.model';
 import SiteArea from '@/db/models/SiteArea.model';
 import ProjectPick from '@/db/models/ProjectPick.model';
 import { useBridgePhaseAtLeast } from '@/hooks/useBridgePhase';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 
 /**
  * Job setup — the screen Phase 3 of the customer-centric restructure exists for.
@@ -66,6 +67,7 @@ export default function NewSiteScreen() {
   const [scopedAssetIds, setScopedAssetIds] = useState<string[]>([]);
   const [showRetired, setShowRetired] = useState(false);
   const [saving, setSaving] = useState(false);
+  const singleFlight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
 
   const customers = useQuery<Customer>(db.get<Customer>('customers').query());
@@ -172,7 +174,7 @@ export default function NewSiteScreen() {
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   }
 
-  async function handleSave() {
+  const handleSave = singleFlight(async function handleSave() {
     if (!customer.trim() || (!projectFieldOn && !projectNumber.trim())) {
       setError(projectFieldOn ? 'Customer is required.' : 'Customer and project number are required.');
       return;
@@ -225,7 +227,7 @@ export default function NewSiteScreen() {
       setError(e.message);
       setSaving(false);
     }
-  }
+  });
 
   if (isDemoMode) return <DemoModeBlocked />;
 

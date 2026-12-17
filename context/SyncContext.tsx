@@ -12,6 +12,8 @@ interface SyncState {
   forceFullSync: () => Promise<void>;
 }
 
+const FOREGROUND_SYNC_MIN_GAP_MS = 2 * 60 * 1000;
+
 const SyncContext = createContext<SyncState>({
   isSyncing: false,
   lastSyncedAt: null,
@@ -33,8 +35,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const appState = useRef<AppStateStatus>(AppState.currentState);
   const syncInFlight = useRef(false);
+  const lastSyncStartedAt = useRef(0);
 
   const refreshPendingCount = useCallback(async () => {
+    // A sync refreshes the count when it finishes; reading meanwhile only
+    // competes with it for the database.
+    if (syncInFlight.current) return;
     try {
       const count = await getPendingCount();
       setPendingCount(count);
@@ -43,19 +49,20 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Poll every 4 seconds so the badge reflects local writes made offline.
+  // Poll every 15 seconds so the badge reflects local writes made offline.
   // We deliberately avoid observe() subscriptions here — broad collection
   // observers fire on every batch write during sync and conflict with
   // WatermelonDB's internal frozen change-type constants on Hermes.
   useEffect(() => {
     refreshPendingCount();
-    const interval = setInterval(refreshPendingCount, 4000);
+    const interval = setInterval(refreshPendingCount, 15000);
     return () => clearInterval(interval);
   }, [refreshPendingCount]);
 
   const triggerSync = useCallback(async () => {
     if (syncInFlight.current || !isAuthenticated) return;
     syncInFlight.current = true;
+    lastSyncStartedAt.current = Date.now();
     setIsSyncing(true);
     setError(null);
     try {
@@ -72,7 +79,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsSyncing(false);
       syncInFlight.current = false;
-      refreshPendingCount();
+      void refreshPendingCount();
     }
   }, [isAuthenticated, getAccessToken, refreshPendingCount]);
 
@@ -89,10 +96,15 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated]);
 
-  // Sync when app returns to foreground
+  // Sync when app returns to foreground. Not within two minutes of the last one:
+  // on Android the camera and photo picker send the app to the background, so
+  // every photo taken on site started a full sync that held up the next taps.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
-      if (appState.current.match(/inactive|background/) && nextState === 'active') {
+      if (
+        appState.current.match(/inactive|background/) && nextState === 'active'
+        && Date.now() - lastSyncStartedAt.current > FOREGROUND_SYNC_MIN_GAP_MS
+      ) {
         triggerSync();
       }
       appState.current = nextState;

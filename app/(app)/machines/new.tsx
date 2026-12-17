@@ -27,6 +27,7 @@ import { matchCategory } from '@/services/hseGuidance';
 import FocusWizardModal, { type FocusWizardModalRef, type WizardStep, type WizardSuggestion } from '@/components/FocusWizardModal';
 import PhotoAnnotationModal from '@/components/PhotoAnnotationModal';
 import { findSimilarMachines } from '@/utils/machineNameMatch';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 
 export default function NewMachineScreen() {
   const router = useRouter();
@@ -47,6 +48,7 @@ export default function NewMachineScreen() {
   const [pictureUrl, setPictureUrl] = useState<string | null>(null);
   const [nameplateUrl, setNameplateUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const singleFlight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [savedName, setSavedName] = useState('');
@@ -418,7 +420,7 @@ export default function NewMachineScreen() {
     navigateToFloorPlan(savedMachineId, savedName);
   }
 
-  async function handleSaveAndMark() {
+  const handleSaveAndMark = singleFlight(async function handleSaveAndMark() {
     if (!nameRef.trim()) { setError('Machine name/reference is required.'); return; }
     if (!(await confirmNotDuplicate(nameRef.trim()))) return;
     setSaving(true);
@@ -450,9 +452,9 @@ export default function NewMachineScreen() {
       );
       navigateToFloorPlan(newMachine.id, nameRef.trim());
     } catch (e: any) { setError(e.message); } finally { setSaving(false); }
-  }
+  });
 
-  async function handleSave() {
+  const handleSave = singleFlight(async function handleSave() {
     if (!nameRef.trim()) { setError('Machine name/reference is required.'); return; }
     if (!(await confirmNotDuplicate(nameRef.trim()))) return;
     setSaving(true);
@@ -490,7 +492,7 @@ export default function NewMachineScreen() {
       setSavedMachineId(newMachine.id);
       setSaved(true);
     } catch (e: any) { setError(e.message); } finally { setSaving(false); }
-  }
+  });
 
   function resetForm() {
     setNameRef('');

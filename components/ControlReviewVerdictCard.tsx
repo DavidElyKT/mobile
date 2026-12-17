@@ -10,6 +10,7 @@ import { RATING_COLOURS, RISK_LEVELS, evaluateRisk, type RiskLevel } from '@/con
 import ControlReview, { type ControlReviewOutcome } from '@/db/models/ControlReview.model';
 import RiskEvaluation from '@/db/models/RiskEvaluation.model';
 import CachedImage from '@/components/CachedImage';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 
 // ---------------------------------------------------------------------------
 // Outcome rules
@@ -335,6 +336,7 @@ export default function ControlReviewVerdictCard({
   const [photoUrl, setPhotoUrl] = useState<string | null>(review.photoUrl);
   const [photoOriginalUrl, setPhotoOriginalUrl] = useState<string | null>(review.photoOriginalUrl);
   const [saving, setSaving] = useState(false);
+  const singleFlight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
 
   // A sync can land the server's recalculated rating (or another device's
@@ -377,7 +379,7 @@ export default function ControlReviewVerdictCard({
     return null;
   }
 
-  async function handleSave() {
+  const handleSave = singleFlight(async function handleSave() {
     const problem = validate();
     if (problem) {
       setError(problem);
@@ -431,7 +433,7 @@ export default function ControlReviewVerdictCard({
     } finally {
       setSaving(false);
     }
-  }
+  });
 
   function handlePhotoResult(uri: string, originalUri?: string) {
     const previous = photoUrl;

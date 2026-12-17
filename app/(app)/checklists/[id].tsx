@@ -81,6 +81,12 @@ export default function ChecklistDetailScreen() {
   const newMap: Record<string, ChecklistResponse> = {};
   responses.forEach(r => { newMap[questionAlias[r.questionId] ?? r.questionId] = r; });
   responseMap.current = newMap;
+  // Responses created by a tap here, until the observer delivers them.
+  const createdHere = useRef<Record<string, ChecklistResponse>>({});
+  for (const qid of Object.keys(createdHere.current)) {
+    if (newMap[qid]) delete createdHere.current[qid];
+  }
+  const answering = useRef(new Set<string>());
   // Also expose as state for rendering
   const [responseMapTick, setResponseMapTick] = useState(0);
   useEffect(() => { setResponseMapTick(t => t + 1); }, [responses]);
@@ -251,7 +257,11 @@ export default function ChecklistDetailScreen() {
   }
 
   const answer = useCallback(async (questionId: string, value: Answer) => {
-    const existing = responseMap.current[questionId];
+    // Synchronous, per question: a second tap before the first write lands (or
+    // before the observer delivers the new row) created a second response.
+    if (answering.current.has(questionId)) return;
+    answering.current.add(questionId);
+    const existing = responseMap.current[questionId] ?? createdHere.current[questionId];
     setSaving(prev => ({ ...prev, [questionId]: true }));
     try {
       if (existing?.answer === value) {
@@ -271,6 +281,7 @@ export default function ChecklistDetailScreen() {
           }
         }
         await db.write(async () => { await existing.destroyPermanently(); });
+        delete createdHere.current[questionId];
         // Preserve any notes locally so they aren't lost
         if (savedNotes) {
           setPendingNotes(prev => ({ ...prev, [questionId]: savedNotes }));
@@ -286,8 +297,8 @@ export default function ChecklistDetailScreen() {
       } else {
         // Create new response — carry over any pending notes
         const notes = pendingNotes[questionId] ?? '';
-        await db.write(async () => {
-          await db.get<ChecklistResponse>('checklist_responses').create(r => {
+        createdHere.current[questionId] = await db.write(async () => {
+          return await db.get<ChecklistResponse>('checklist_responses').create(r => {
             r.checklistId = id;
             r.questionId = questionId;
             r.answer = value;
@@ -300,6 +311,7 @@ export default function ChecklistDetailScreen() {
         }
       }
     } finally {
+      answering.current.delete(questionId);
       setSaving(prev => ({ ...prev, [questionId]: false }));
     }
   }, [getAccessToken, id, pendingNotes]);

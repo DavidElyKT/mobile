@@ -22,6 +22,7 @@ import { isDemoSite } from '@/utils/demoMode';
 import Assembly from '@/db/models/Assembly.model';
 import Site from '@/db/models/Site.model';
 import FloorPlan from '@/db/models/FloorPlan.model';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 
 type AssetType = 'standalone' | 'assembly';
 
@@ -53,6 +54,7 @@ export default function NewAssetScreen() {
   const hasFloorPlans = floorPlans.length > 0;
 
   const [saving, setSaving] = useState(false);
+  const singleFlight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [savedAssembly, setSavedAssembly] = useState<Assembly | null>(null);
 
@@ -104,7 +106,7 @@ export default function NewAssetScreen() {
     await handleMarkLocationForAssembly(savedAssembly);
   }
 
-  async function handleSaveAndMark() {
+  const handleSaveAndMark = singleFlight(async function handleSaveAndMark() {
     if (!assetName.trim()) { setError('Asset name is required.'); return; }
     setSaving(true);
     try {
@@ -138,7 +140,7 @@ export default function NewAssetScreen() {
       // Navigate directly to floor plan editor, bypassing post-save prompt
       await handleMarkLocationForAssembly(newAssembly);
     } catch (e: any) { setError(e.message); setSaving(false); }
-  }
+  });
 
   async function handleMarkLocationForAssembly(assembly: Assembly) {
     const fps = floorPlans;
@@ -164,7 +166,7 @@ export default function NewAssetScreen() {
     }
   }
 
-  async function handleSave() {
+  const handleSave = singleFlight(async function handleSave() {
     if (!assetName.trim()) { setError('Asset name is required.'); return; }
     setSaving(true);
     try {
@@ -205,7 +207,7 @@ export default function NewAssetScreen() {
         router.back();
       }
     } catch (e: any) { setError(e.message); setSaving(false); }
-  }
+  });
 
   if (blockedByDemoMode) return <DemoModeBlocked />;
 

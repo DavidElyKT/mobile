@@ -10,6 +10,7 @@ import { Colors } from '@/constants/Colors';
 import ChecklistFramework from '@/db/models/ChecklistFramework.model';
 import QuestionSet from '@/db/models/QuestionSet.model';
 import ChecklistInstance from '@/db/models/ChecklistInstance.model';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 
 export default function NewChecklistScreen() {
   const router = useRouter();
@@ -23,6 +24,7 @@ export default function NewChecklistScreen() {
   const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]); // local WatermelonDB UUIDs
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const singleFlight = useSingleFlight();
 
   // Load frameworks once on mount
   useEffect(() => {
@@ -75,7 +77,7 @@ export default function NewChecklistScreen() {
     );
   }
 
-  async function handleStart() {
+  const handleStart = singleFlight(async function handleStart() {
     if (!selectedFramework) return;
     setSaving(true);
     try {
@@ -104,7 +106,7 @@ export default function NewChecklistScreen() {
 
       router.replace(`/(app)/checklists/${newChecklist.id}`);
     } catch (e: any) { console.error(e); } finally { setSaving(false); }
-  }
+  });
 
   // Framework picker — shown only when multiple assembly frameworks exist
   if (!isSiteChecklist && frameworks.length > 1 && !selectedFramework) {

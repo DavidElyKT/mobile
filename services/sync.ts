@@ -137,8 +137,9 @@ export async function getPendingCount(): Promise<number> {
   const db = getDatabase();
   let count = 0;
   for (const name of WRITABLE_COLLECTIONS) {
-    const all = await db.get(name).query().fetch();
-    count += (all as any[]).filter(r => !r.isSynced).length;
+    // Counted in SQLite. Reading every row of every table to count the unsynced
+    // ones, every few seconds, kept the database busy under each tap on site.
+    count += await db.get(name).query(Q.where('is_synced', Q.notEq(true))).fetchCount();
   }
   return count;
 }
@@ -695,7 +696,7 @@ export async function pullFromServer(getAccessToken: GetAccessToken): Promise<vo
   // Self-heal: if the local DB is empty, ignore any stored timestamp and do a
   // full pull. This recovers from a wiped DB or a stale timestamp after migration.
   if (lastPulledAt) {
-    const siteCount = (await getDatabase().get('sites').query().fetch()).length;
+    const siteCount = await getDatabase().get('sites').query().fetchCount();
     if (siteCount === 0) {
       lastPulledAt = null;
       await AsyncStorage.removeItem(LAST_PULLED_AT_KEY);
@@ -824,12 +825,19 @@ export async function pullFromServer(getAccessToken: GetAccessToken): Promise<vo
   };
 
   let hadUnresolvedFKs = false;
-  await db.write(async () => {
-    for (const [serverTable, ops] of Object.entries(changes)) {
-      const collectionName = TABLE_MAP[serverTable];
-      if (!collectionName) continue;
-
+  // One write, and one batch, per table. A single write over the whole pull held
+  // the database for its full length, so every tap that saved something on site
+  // queued behind it; awaiting each row on its own made that length one bridge
+  // round trip per row, and fired the observers once per row. Rows are upserted
+  // by server id and the cursor only advances once every table is in, so a pull
+  // that stops between tables simply repeats them next time.
+  for (const [serverTable, ops] of Object.entries(changes)) {
+    const collectionName = TABLE_MAP[serverTable];
+    if (!collectionName) continue;
+    await db.write(async () => {
       const collection = db.get(collectionName);
+      const batch: any[] = [];
+      const touched = new Set<string>();
       const allLocal: any[] = await collection.query().fetch();
       const byServerId = new Map(
         allLocal.filter((r: any) => r.serverId).map((r: any) => [r.serverId, r])
@@ -853,10 +861,12 @@ export async function pullFromServer(getAccessToken: GetAccessToken): Promise<vo
               `[Sync] Preserving existing FK(s) for ${serverTable} ${serverId}; unresolved mapping for ${unresolvedFkFields.join(', ')}`,
             );
           }
-          await localRecord.update((r: any) => {
+          if (touched.has(localRecord.id)) continue;
+          touched.add(localRecord.id);
+          batch.push(localRecord.prepareUpdate((r: any) => {
             Object.assign(r._raw, fields);
             r.isSynced = true;
-          });
+          }));
           // Keep map current (covers the case where serverId was missing before)
           if (parentMaps[collectionName]) {
             parentMaps[collectionName].set(serverId, localRecord.id);
@@ -869,11 +879,15 @@ export async function pullFromServer(getAccessToken: GetAccessToken): Promise<vo
             );
             continue;
           }
-          const newRecord = await collection.create((r: any) => {
+          const newRecord = collection.prepareCreate((r: any) => {
             Object.assign(r._raw, fields);
             r.serverId = serverId;
             r.isSynced = true;
           });
+          batch.push(newRecord);
+          touched.add((newRecord as any).id);
+          // Two copies of one row in a response must not create it twice.
+          byServerId.set(serverId, newRecord);
           // Expose newly created record to FK resolution for later tables in
           // the same pull response (e.g. assemblies created before risk_evals).
           if (parentMaps[collectionName]) {
@@ -886,21 +900,28 @@ export async function pullFromServer(getAccessToken: GetAccessToken): Promise<vo
       for (const serverRecord of ops.deleted ?? []) {
         const serverId = serverRecord[_pkFor(serverTable)] ?? serverRecord;
         const local = byServerId.get(serverId);
-        if (local) await local.destroyPermanently();
+        if (local && !touched.has(local.id)) {
+          touched.add(local.id);
+          batch.push(local.prepareDestroyPermanently());
+        }
       }
 
       // Hard-delete reconciliation: remove local records whose server ID is no
       // longer present on the server (i.e. deleted directly in the back-end).
       const serverIdSet = current_ids?.[serverTable];
       if (serverIdSet) {
+        const live = new Set(serverIdSet);
         for (const [serverId, local] of byServerId) {
-          if (!serverIdSet.includes(serverId)) {
-            await local.destroyPermanently();
+          if (!live.has(serverId) && !touched.has(local.id)) {
+            touched.add(local.id);
+            batch.push(local.prepareDestroyPermanently());
           }
         }
       }
-    }
-  });
+
+      if (batch.length) await db.batch(batch);
+    });
+  }
 
   if (hadUnresolvedFKs) {
     // Force a full re-pull next sync so deferred children can be retried after
@@ -971,9 +992,8 @@ export async function pushToServer(getAccessToken: GetAccessToken): Promise<void
 
     const unsynced: any[] = await db
       .get(collectionName)
-      .query()
-      .fetch()
-      .then((all: any[]) => all.filter((r: any) => !r.isSynced));
+      .query(Q.where('is_synced', Q.notEq(true)))
+      .fetch();
 
     if (!unsynced.length) continue;
 

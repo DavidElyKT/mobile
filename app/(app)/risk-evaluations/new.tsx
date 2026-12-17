@@ -42,6 +42,7 @@ import RiskEvaluation, { type PerformanceLevel } from '@/db/models/RiskEvaluatio
 import Machine from '@/db/models/Machine.model';
 import Assembly from '@/db/models/Assembly.model';
 import Site from '@/db/models/Site.model';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 
 // Library items are authoritative in their reviewed form: the Administrator's
 // edited text wins over what was typed on site. Project evals keep site text.
@@ -95,6 +96,7 @@ export default function NewRiskEvaluationScreen() {
   const [photoOriginalUrl, setPhotoOriginalUrl] = useState<string | null>(null);
   const wizardPhotoOriginalRef = useRef<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const singleFlight = useSingleFlight();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [blockedByDemoMode, setBlockedByDemoMode] = useState(false);
@@ -659,7 +661,7 @@ export default function NewRiskEvaluationScreen() {
     setSaved(false);
   }
 
-  async function handleSave() {
+  const handleSave = singleFlight(async function handleSave() {
     if (!hazardTitle.trim()) {
       setError('Hazard title is required.');
       return;
@@ -727,7 +729,7 @@ export default function NewRiskEvaluationScreen() {
     } finally {
       setSaving(false);
     }
-  }
+  });
 
   if (blockedByDemoMode) return <DemoModeBlocked />;
   // No new evaluations from inside a control review. The D6 new-hazard path is
